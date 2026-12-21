@@ -1,0 +1,2 @@
+// Icon embedded in the executable: shown by Explorer, the taskbar and Alt+Tab.
+1 ICON "../../IdeCAD-logo/ico/IdeCAD.ico"

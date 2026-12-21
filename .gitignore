@@ -1,0 +1,14 @@
+# Toolchain
+/tools/
+
+# Build output
+/bin/
+
+# Compilation cache
+/.cache/
+
+# Temporary files
+*.zip
+*.obj
+*.o
+*.exe

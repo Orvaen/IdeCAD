@@ -1,0 +1,52 @@
+{
+  "tools": {
+    "zig": {
+      "version": "0.15.2",
+      "required": true,
+      "exe": "zig.exe",
+      "versionArgs": ["version"],
+      "downloads": {
+        "x64": {
+          "url": "https://ziglang.org/download/{version}/zig-x86_64-windows-{version}.zip",
+          "sha256": "3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c"
+        },
+        "arm64": {
+          "url": "https://ziglang.org/download/{version}/zig-aarch64-windows-{version}.zip",
+          "sha256": "b926465f8872bf983422257cd9ec248bb2b270996fbe8d57872cca13b56fc370"
+        }
+      }
+    },
+    "go": {
+      "version": "1.27.5",
+      "required": false,
+      "exe": "bin/go.exe",
+      "versionArgs": ["version"],
+      "downloads": {
+        "x64": {
+          "url": "https://go.dev/dl/go{version}.windows-amd64.zip",
+          "sha256": "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
+        },
+        "arm64": {
+          "url": "https://go.dev/dl/go{version}.windows-arm64.zip",
+          "sha256": "b7e41817ec8dac63a69df507c489b0ea4d958e7fd14fd16e2cf3656b14abf2ef"
+        }
+      }
+    },
+    "python": {
+      "version": "3.15.3",
+      "required": false,
+      "exe": "python.exe",
+      "versionArgs": ["--version"],
+      "downloads": {
+        "x64": {
+          "url": "https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip",
+          "sha256": "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50"
+        },
+        "arm64": {
+          "url": "https://www.python.org/ftp/python/{version}/python-{version}-embed-arm64.zip",
+          "sha256": "6f31ac98574250e30522ca0e09fce5b1489ac89857b84091c0ec7955afee87d2"
+        }
+      }
+    }
+  }
+}
