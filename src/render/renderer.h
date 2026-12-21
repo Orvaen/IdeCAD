@@ -27,6 +27,12 @@ public:
     // Forgets the kept image of the 3D view: something changed that the
     // renderer cannot see by itself (a display setting).
     void InvalidateView() { viewImageValid_ = false; }
+    // To call when the scene object itself is replaced (project opened or
+    // created): its revision numbers start over, so they prove nothing.
+    void InvalidateScene() {
+        sceneUploaded_ = false;
+        viewImageValid_ = false;
+    }
     // What to draw in one frame.
     struct Frame {
         const OrbitCamera& camera;

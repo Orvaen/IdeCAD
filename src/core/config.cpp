@@ -106,8 +106,15 @@ AppConfig LoadConfig() {
     settings.nozzleSnap = ReadInt(file, L"drafting", L"nozzle_snap", 1, 0, 1) != 0;
     settings.snapStep = ReadInt(file, L"drafting", L"snap_step", 50, 1, 10000);
     settings.elevation = ReadInt(file, L"drafting", L"elevation", 500, -1000000, 1000000);
+    config.lastProject = ReadString(file, L"project", L"last", L"");
     config.file = file;
     return config;
+}
+
+bool SaveLastProject(const AppConfig& config) {
+    return !config.file.empty() &&
+           WritePrivateProfileStringW(L"project", L"last", config.lastProject.c_str(),
+                                      config.file.c_str()) != FALSE;
 }
 
 bool SaveSettings(const AppConfig& config) {

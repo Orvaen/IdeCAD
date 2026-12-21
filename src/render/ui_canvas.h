@@ -57,6 +57,10 @@ public:
 
     void Text(const std::wstring& text, float left, float top, float right, float bottom,
               COLORREF color, const TextStyle& style = {});
+    // One line of text centered on a point and turned by an angle in degrees
+    // (clockwise on screen).
+    void RotatedText(const std::wstring& text, float centerX, float centerY, float degrees,
+                     COLORREF color, const TextStyle& style = {});
     // Width in pixels of a single line of text.
     float TextWidth(const std::wstring& text, const TextStyle& style = {});
 

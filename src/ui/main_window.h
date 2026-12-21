@@ -9,11 +9,13 @@
 #include "commands/equipment_command.h"
 #include "commands/pipe_command.h"
 #include "core/config.h"
+#include "io/project.h"
 #include "geometry/scene_meshes.h"
 #include "model/scene.h"
 #include "render/renderer.h"
 #include "ui/caption_buttons.h"
 #include "ui/command_line.h"
+#include "ui/project_dialog.h"
 #include "ui/ribbon.h"
 #include "ui/settings_dialog.h"
 #include "ui/window_frame.h"
@@ -62,6 +64,24 @@ private:
     bool EnterPoint(const std::wstring& text);
     void ApplySettings();
     void OnSettingsResult(SettingsDialog::Result result);
+    // --- Project: the folder the model is saved in ---
+    void NewProject();
+    void OpenProjectFromDisk();
+    // Writes the model in the project. Without a project yet, opens the
+    // Project Setup window instead. Returns true when the model is on disk.
+    bool SaveProject();
+    // Reads a project file and its model. Leaves everything as it was on failure.
+    bool LoadProjectFile(const std::wstring& file);
+    // To call after scene_ was replaced as a whole.
+    void ResetModelState();
+    void RememberProject();
+    // Asks what to do with unsaved changes. Returns false to stay as we are.
+    bool ConfirmDiscard();
+    void OnProjectResult(ProjectDialog::Result result);
+    bool Modified() const { return scene_.Revision() != savedRevision_; }
+    std::wstring Title() const;
+    // True while a window drawn over the view takes the mouse and keyboard.
+    bool ModalOpen() const { return settings_.IsOpen() || projectDialog_.IsOpen(); }
     bool CommandActive() const {
         return pipeCommand_.Active() || equipmentCommand_.Active() || pickingIsoLine_;
     }
@@ -84,6 +104,13 @@ private:
     Ribbon ribbon_;
     CommandLine commandLine_;
     SettingsDialog settings_;
+    ProjectDialog projectDialog_;
+    std::optional<Project> project_;  // empty: the model belongs to no project yet
+    // True when the Project Setup window was opened by Save: the new project
+    // receives the current model instead of starting empty.
+    bool keepModel_ = false;
+    unsigned long long savedRevision_ = 0;  // scene_.Revision() at the last save
+    bool fitPending_ = false;  // show the whole model once the view has a size
     std::wstring lastCommand_;  // repeated by Enter on an empty command line
     bool trackingLeave_ = false;  // asked Windows to tell when the mouse leaves
     Scene scene_;

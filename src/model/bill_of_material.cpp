@@ -1,6 +1,7 @@
 #include "model/bill_of_material.h"
 
 #include <cmath>
+#include <cwchar>
 #include <map>
 
 #include "model/pipe_route.h"
@@ -16,15 +17,25 @@ std::vector<BomRow> BillOfMaterial(const PipeData& line) {
         }
     }
 
+    // The size without its "DN " prefix: the table has a DN column.
+    std::wstring size = line.size;
+    if (size.rfind(L"DN ", 0) == 0) {
+        size.erase(0, 3);
+    }
+
+    // Pipe is ordered by the meter, rounded up to the next 0.1 m.
+    wchar_t meters[32];
+    swprintf(meters, 32, L"%.1fM", std::ceil(pipeLength / 100.0) / 10.0);
+
     std::vector<BomRow> rows;
-    rows.push_back({L"Pipe", line.size, std::to_wstring(std::lround(pipeLength)) + L" mm"});
+    rows.push_back({L"TUBE", size, meters});
     for (const auto& [angle, count] : elbowsByAngle) {
-        rows.push_back({L"Elbow " + std::to_wstring(angle) + L"\u00B0 LR", line.size,
+        rows.push_back({L"COUDE " + std::to_wstring(angle) + L"\u00B0 LR (1.5D)", size,
                         std::to_wstring(count)});
     }
     const int flanges = (line.startConnected ? 1 : 0) + (line.endConnected ? 1 : 0);
     if (flanges > 0) {
-        rows.push_back({L"Flange", line.size, std::to_wstring(flanges)});
+        rows.push_back({L"BRIDE A SOUDER", size, std::to_wstring(flanges)});
     }
     return rows;
 }

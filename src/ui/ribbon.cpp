@@ -38,6 +38,10 @@ Ribbon::Ribbon() {
     tabs_ = {
         {L"Home",
          {
+             {L"Project",
+              {{L"New", Icon::ProjectNew, L"PROJECTNEW"},
+               {L"Open", Icon::ProjectOpen, L"PROJECTOPEN"},
+               {L"Save", Icon::ProjectSave, L"QSAVE"}}},
              {L"Part Insertion",
               {{L"Route Pipe", Icon::RoutePipe, L"PLANTPIPEADD"}},
               {pipeSize}},

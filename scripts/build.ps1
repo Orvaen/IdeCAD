@@ -31,7 +31,7 @@ $ErrorActionPreference = "Stop"
 $AppName    = "app.exe"
 $SourceDir  = "src"
 $Extensions = @(".cpp", ".cc", ".cxx", ".c", ".rc")
-$Libraries  = @("-luser32", "-lgdi32", "-ldwmapi", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-ld2d1", "-ldwrite")
+$Libraries  = @("-luser32", "-lgdi32", "-ldwmapi", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-ld2d1", "-ldwrite", "-lcomdlg32", "-lshell32", "-lole32")
 
 function Join-ProcessArgs([string[]]$List) {
     ($List | ForEach-Object {

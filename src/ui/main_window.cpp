@@ -6,10 +6,12 @@
 #include <cmath>
 #include <cwchar>
 #include <cwctype>
+#include <utility>
 
 #include "geometry/bounds.h"
 #include "geometry/picking.h"
 #include "geometry/snapping.h"
+#include "io/model_file.h"
 #include "model/demo_scene.h"
 #include "commands/point_input.h"
 #include "model/bill_of_material.h"
@@ -61,8 +63,10 @@ MainWindow::MainWindow(AppConfig& config)
     pipeCommand_.SetSpec(ToSpec(size));
     pipeSize_ = size.name;
     // The demo scene already holds lines: numbering goes on after them.
-    for (const SceneObject& object : scene_.Objects()) {
-        nextLineNumber_ += object.pipe ? 1 : 0;
+    ResetModelState();
+    // The project of the last session comes back; without one, the demo stays.
+    if (!config_.lastProject.empty() && LoadProjectFile(config_.lastProject)) {
+        fitPending_ = true;
     }
 }
 
@@ -117,6 +121,11 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         // --- Lifetime ---
         case WM_CREATE:
             return OnCreate() ? 0 : -1;  // -1 aborts the creation
+        case WM_CLOSE:
+            if (ConfirmDiscard()) {
+                DestroyWindow(hwnd_);
+            }
+            return 0;
         case WM_DESTROY:
             PostQuitMessage(0);
             return 0;
@@ -182,7 +191,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
             return 0;
         case WM_RBUTTONDOWN:
             // As in AutoCAD, the right button means Enter.
-            if (!settings_.IsOpen() && InView(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
+            if (!ModalOpen() && InView(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
                 OnEnter();
             }
             return 0;
@@ -201,7 +210,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
             return 0;
         case WM_SETCURSOR:
             // A cross while drawing, over the 3D view only.
-            if (CommandActive() && !settings_.IsOpen() && LOWORD(lParam) == HTCLIENT &&
+            if (CommandActive() && !ModalOpen() && LOWORD(lParam) == HTCLIENT &&
                 InView(lastCursor_.x, lastCursor_.y)) {
                 SetCursor(LoadCursorW(nullptr, IDC_CROSS));
                 return TRUE;
@@ -211,12 +220,12 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         // --- Camera: middle button pans, Shift + middle orbits, wheel zooms,
         //     double-click on the middle button shows everything ---
         case WM_MBUTTONDOWN:
-            if (!settings_.IsOpen() && InView(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
+            if (!ModalOpen() && InView(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
                 OnMiddleButtonDown(wParam, lParam);
             }
             return 0;
         case WM_MBUTTONDBLCLK:
-            if (!settings_.IsOpen() && InView(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
+            if (!ModalOpen() && InView(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
                 ZoomExtents();
             }
             return 0;
@@ -270,6 +279,11 @@ void MainWindow::OnSize(WPARAM kind, int width, int height) {
     controller_.SetViewport({0, Ribbon::kHeight, width, viewHeight});
     buttons_.SetWindowWidth(width);
     settings_.SetWindowSize(width, height);
+    projectDialog_.SetWindowSize(width, height);
+    if (fitPending_) {
+        fitPending_ = false;
+        ZoomExtents();
+    }
     Redraw();
     // Paint now, not "when there is time": while the window is being resized
     // with the mouse, an area left unpainted shows Windows' own title bar.
@@ -297,10 +311,11 @@ void MainWindow::OnPaint() {
                              static_cast<float>(view.y), static_cast<float>(view.x + view.width),
                              static_cast<float>(view.y + view.height));
             }
-            ribbon_.Draw(canvas, client.right, config_.title);
+            ribbon_.Draw(canvas, client.right, Title());
             buttons_.Draw(canvas, frame_.Focused(), frame_.Maximized());
             commandLine_.Draw(canvas, 0.0f, height - CommandLine::kHeight, width, Prompt());
             settings_.Draw(canvas);
+            projectDialog_.Draw(canvas);
         });
     EndPaint(hwnd_, &ps);
 }
@@ -384,6 +399,10 @@ void MainWindow::OnMouseMove(int x, int y) {
         track.hwndTrack = hwnd_;
         trackingLeave_ = TrackMouseEvent(&track) != FALSE;
     }
+    if (projectDialog_.IsOpen()) {
+        OnProjectResult(projectDialog_.OnMouseMove(x, y));
+        return;
+    }
     if (settings_.IsOpen()) {
         OnSettingsResult(settings_.OnMouseMove(x, y));
         return;
@@ -403,6 +422,10 @@ void MainWindow::OnMouseMove(int x, int y) {
 }
 
 void MainWindow::OnLeftDown(int x, int y) {
+    if (projectDialog_.IsOpen()) {
+        OnProjectResult(projectDialog_.OnMouseDown(x, y));
+        return;
+    }
     if (settings_.IsOpen()) {
         OnSettingsResult(settings_.OnMouseDown(x, y));
         return;
@@ -452,6 +475,10 @@ void MainWindow::OnLeftDown(int x, int y) {
 }
 
 void MainWindow::OnLeftUp(int x, int y) {
+    if (projectDialog_.IsOpen()) {
+        OnProjectResult(projectDialog_.OnMouseUp(x, y));
+        return;
+    }
     if (settings_.IsOpen()) {
         OnSettingsResult(settings_.OnMouseUp(x, y));
         return;
@@ -474,6 +501,10 @@ void MainWindow::OnLeftUp(int x, int y) {
 
 // Keys that are not text. Returns true when the key was used.
 bool MainWindow::OnKeyDown(WPARAM key) {
+    if (projectDialog_.IsOpen()) {
+        OnProjectResult(projectDialog_.OnKey(key));  // Tab, Enter, Esc
+        return true;
+    }
     if (settings_.IsOpen()) {
         // The Options window takes the keyboard: Esc cancels, Enter accepts.
         if (key == VK_ESCAPE) {
@@ -517,12 +548,28 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         case VK_SHIFT:
             TrackCommandCursor(lastCursor_.x, lastCursor_.y);  // switch to vertical
             return true;
+        case 'N':
+        case 'O':
+        case 'S': {
+            // Ctrl+N, Ctrl+O, Ctrl+S. (Ctrl+Alt is AltGr: a character, not a shortcut.)
+            const bool control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+            const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
+            if (!control || alt) {
+                return false;
+            }
+            RunCommand(key == 'N' ? L"PROJECTNEW" : key == 'O' ? L"PROJECTOPEN" : L"QSAVE");
+            return true;
+        }
     }
     return false;
 }
 
 // Text keys: everything typed goes to the command line.
 void MainWindow::OnChar(wchar_t character) {
+    if (projectDialog_.IsOpen()) {
+        OnProjectResult(projectDialog_.OnChar(character));
+        return;
+    }
     if (settings_.IsOpen()) {
         return;
     }
@@ -600,6 +647,23 @@ void MainWindow::OnEnter() {
 }
 
 void MainWindow::RunCommand(const std::wstring& name) {
+    // Project commands work at any time, even in the middle of another command.
+    if (name == L"QSAVE" || name == L"SAVE") {
+        SaveProject();
+        Redraw();
+        return;
+    }
+    if (name == L"PROJECTNEW" || name == L"NEW") {
+        NewProject();
+        Redraw();
+        return;
+    }
+    if (name == L"PROJECTOPEN" || name == L"OPEN") {
+        OpenProjectFromDisk();
+        Redraw();
+        return;
+    }
+
     // Inside the pipe command, what is typed is an option of that command.
     if (pipeCommand_.Active()) {
         commandLine_.SetMessage(L"");
@@ -788,6 +852,161 @@ void MainWindow::OnSettingsResult(SettingsDialog::Result result) {
     Redraw();
 }
 
+std::wstring MainWindow::Title() const {
+    std::wstring title = config_.title;
+    if (project_) {
+        title += L" - " + project_->name;
+    }
+    return Modified() ? title + L" *" : title;
+}
+
+void MainWindow::ResetModelState() {
+    meshes_ = SceneMeshes();  // they were those of the objects of the old scene
+    selected_.reset();
+    pipeCommand_.Cancel();
+    equipmentCommand_.Cancel();
+    pickingIsoLine_ = false;
+    isoSheet_.reset();
+    // Line numbering goes on after the highest tag of the model (L-007 -> 8).
+    nextLineNumber_ = 1;
+    for (const SceneObject& object : scene_.Objects()) {
+        if (object.pipe && object.pipe->tag.size() > 2) {
+            const int number = static_cast<int>(std::wcstol(object.pipe->tag.c_str() + 2, nullptr, 10));
+            nextLineNumber_ = std::max(nextLineNumber_, number + 1);
+        }
+    }
+    savedRevision_ = scene_.Revision();
+    renderer_.InvalidateScene();
+}
+
+void MainWindow::RememberProject() {
+    if (project_) {
+        config_.lastProject = project_->File();
+        SaveLastProject(config_);
+    }
+}
+
+bool MainWindow::ConfirmDiscard() {
+    if (!Modified()) {
+        return true;
+    }
+    const int answer = MessageBoxW(hwnd_, L"Save changes to the model?", config_.title.c_str(),
+                                   MB_YESNOCANCEL | MB_ICONQUESTION);
+    if (answer == IDYES) {
+        // Without a project, this opens Project Setup: what was asked waits.
+        return SaveProject();
+    }
+    return answer == IDNO;
+}
+
+void MainWindow::NewProject() {
+    if (!ConfirmDiscard()) {
+        return;
+    }
+    keepModel_ = false;
+    projectDialog_.Open(DocumentsFolder());
+}
+
+void MainWindow::OpenProjectFromDisk() {
+    if (!ConfirmDiscard()) {
+        return;
+    }
+    const std::wstring file = AskProjectFile(hwnd_);
+    if (file.empty()) {
+        return;
+    }
+    if (!LoadProjectFile(file)) {
+        commandLine_.SetMessage(L"This project could not be opened: " + file);
+        return;
+    }
+    RememberProject();
+    ZoomExtents();
+    commandLine_.SetMessage(L"Project " + project_->name + L" opened.");
+}
+
+bool MainWindow::LoadProjectFile(const std::wstring& file) {
+    Project opened;
+    if (!OpenProject(file, opened)) {
+        return false;
+    }
+    // A project without a model file is a project nothing was drawn in yet.
+    Scene loaded;
+    const bool hasModel =
+        GetFileAttributesW(opened.ModelFile().c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (hasModel && !LoadModel(opened.ModelFile(), loaded)) {
+        return false;
+    }
+    scene_ = std::move(loaded);
+    project_ = opened;
+    ResetModelState();
+    return true;
+}
+
+bool MainWindow::SaveProject() {
+    if (!project_) {
+        keepModel_ = true;
+        projectDialog_.Open(DocumentsFolder());
+        commandLine_.SetMessage(L"Create a project to save the model in.");
+        return false;
+    }
+    // Written beside the model first, then put in its place: a failure in
+    // the middle leaves the previous model intact.
+    const std::wstring file = project_->ModelFile();
+    const std::wstring temporary = file + L".tmp";
+    if (!SaveModel(temporary, scene_) ||
+        !MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(temporary.c_str());
+        commandLine_.SetMessage(L"The model could not be written: " + file);
+        return false;
+    }
+    savedRevision_ = scene_.Revision();
+    commandLine_.SetMessage(L"Saved: " + file);
+    return true;
+}
+
+void MainWindow::OnProjectResult(ProjectDialog::Result result) {
+    switch (result) {
+        case ProjectDialog::Result::None:
+            return;
+        case ProjectDialog::Result::Cancel:
+            projectDialog_.Close();
+            break;
+        case ProjectDialog::Result::Browse: {
+            const std::wstring folder =
+                AskFolder(hwnd_, L"Select the directory where the project folder is created");
+            if (!folder.empty()) {
+                projectDialog_.SetFolder(folder);
+            }
+            break;
+        }
+        case ProjectDialog::Result::Create: {
+            Project created;
+            std::wstring error;
+            if (!CreateProject(projectDialog_.Value(ProjectDialog::kFolder),
+                               projectDialog_.Value(ProjectDialog::kName),
+                               projectDialog_.Value(ProjectDialog::kDescription), created, error)) {
+                projectDialog_.SetError(error);
+                break;
+            }
+            projectDialog_.Close();
+            project_ = created;
+            if (!keepModel_) {
+                scene_ = Scene();  // a new project starts empty
+                ResetModelState();
+            }
+            RememberProject();
+            if (SaveProject()) {
+                commandLine_.SetMessage(L"Project " + created.name + L" created in " +
+                                        created.folder);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+    Redraw();
+}
+
 // Shows the isometric drawing of the selected pipe line over the view.
 void MainWindow::ShowIso() {
     pickingIsoLine_ = false;
@@ -941,7 +1160,7 @@ void MainWindow::OnMouseWheel(WPARAM wParam, LPARAM lParam) {
     POINT cursor = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};  // screen coordinates
     ScreenToClient(hwnd_, &cursor);
     const double notches = GET_WHEEL_DELTA_WPARAM(wParam) / static_cast<double>(WHEEL_DELTA);
-    if (!InView(cursor.x, cursor.y) || settings_.IsOpen() || isoSheet_) {
+    if (!InView(cursor.x, cursor.y) || ModalOpen() || isoSheet_) {
         return;
     }
     controller_.Zoom(cursor.x, cursor.y, notches);

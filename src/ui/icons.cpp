@@ -94,6 +94,40 @@ void DrawOptions(UiCanvas& canvas, float x, float y) {
     canvas.StrokeEllipse(cx, cy, 3.0f, 3.0f, theme::kAccent, 2.0f);
 }
 
+// A sheet with a folded corner and a plus sign: a new project.
+void DrawProjectNew(UiCanvas& canvas, float x, float y) {
+    const Corners sheet = {{x + 7, y + 3}, {x + 19, y + 3}, {x + 25, y + 9}, {x + 25, y + 29},
+                           {x + 7, y + 29}};
+    canvas.StrokePolygon(sheet, theme::kText, 1.2f);
+    canvas.Line(x + 19, y + 3, x + 19, y + 9, theme::kText, 1.2f);
+    canvas.Line(x + 19, y + 9, x + 25, y + 9, theme::kText, 1.2f);
+    canvas.Line(x + 11, y + 19, x + 21, y + 19, theme::kAccent, 2.5f);
+    canvas.Line(x + 16, y + 14, x + 16, y + 24, theme::kAccent, 2.5f);
+}
+
+// An open folder.
+void DrawProjectOpen(UiCanvas& canvas, float x, float y) {
+    const Corners back = {{x + 4, y + 26}, {x + 4, y + 7}, {x + 12, y + 7}, {x + 15, y + 10},
+                          {x + 25, y + 10}, {x + 25, y + 14}};
+    const Corners front = {{x + 4, y + 26}, {x + 9, y + 14}, {x + 29, y + 14}, {x + 24, y + 26}};
+    canvas.FillPolygon(front, theme::kAccent);
+    canvas.StrokePolygon(front, theme::kText, 1.2f);
+    for (std::size_t i = 0; i + 1 < back.size(); ++i) {
+        canvas.Line(back[i].first, back[i].second, back[i + 1].first, back[i + 1].second,
+                    theme::kText, 1.2f);
+    }
+}
+
+// A disk: save.
+void DrawProjectSave(UiCanvas& canvas, float x, float y) {
+    const Corners body = {{x + 4, y + 4}, {x + 23, y + 4}, {x + 28, y + 9}, {x + 28, y + 28},
+                          {x + 4, y + 28}};
+    canvas.StrokePolygon(body, theme::kText, 1.2f);
+    canvas.FillRect(x + 9, y + 4, x + 21, y + 11, theme::kAccent);
+    canvas.StrokeRect(x + 9, y + 4, x + 21, y + 11, theme::kText, 1.2f);
+    canvas.StrokeRect(x + 9, y + 17, x + 23, y + 28, theme::kText, 1.2f);
+}
+
 }  // namespace
 
 void DrawIcon(UiCanvas& canvas, Icon icon, float x, float y) {
@@ -109,5 +143,8 @@ void DrawIcon(UiCanvas& canvas, Icon icon, float x, float y) {
         case Icon::Equipment:       DrawEquipment(canvas, x, y); break;
         case Icon::QuickIso:        DrawQuickIso(canvas, x, y); break;
         case Icon::Options:         DrawOptions(canvas, x, y); break;
+        case Icon::ProjectNew:      DrawProjectNew(canvas, x, y); break;
+        case Icon::ProjectOpen:     DrawProjectOpen(canvas, x, y); break;
+        case Icon::ProjectSave:     DrawProjectSave(canvas, x, y); break;
     }
 }

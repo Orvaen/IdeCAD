@@ -16,6 +16,9 @@ enum class Icon {
     Equipment,
     QuickIso,
     Options,
+    ProjectNew,
+    ProjectOpen,
+    ProjectSave,
 };
 
 // Side of the square an icon is drawn in, in pixels.

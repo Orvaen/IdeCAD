@@ -80,6 +80,18 @@ ID2D1SolidColorBrush* UiCanvas::Brush(COLORREF color) {
     return brush_.Get();
 }
 
+void UiCanvas::RotatedText(const std::wstring& text, float centerX, float centerY,
+                           float degrees, COLORREF color, const TextStyle& style) {
+    TextStyle centered = style;
+    centered.horizontal = TextStyle::Align::Center;
+    centered.vertical = TextStyle::Align::Center;
+    centered.wrap = false;
+    target_->SetTransform(D2D1::Matrix3x2F::Rotation(degrees, D2D1::Point2F(centerX, centerY)));
+    Text(text, centerX - 400.0f, centerY - 20.0f, centerX + 400.0f, centerY + 20.0f, color,
+         centered);
+    target_->SetTransform(D2D1::Matrix3x2F::Identity());
+}
+
 void UiCanvas::Dim(float left, float top, float right, float bottom, float opacity) {
     brush_->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, opacity));
     target_->FillRectangle(D2D1::RectF(left, top, right, bottom), brush_.Get());

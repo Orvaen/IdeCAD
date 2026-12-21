@@ -36,8 +36,12 @@ struct AppConfig {
     COLORREF borderUnfocused = kSystemBorderColor;
 
     Settings settings;
+    std::wstring lastProject;  // project file opened last, reopened at start
     std::wstring file;  // full path of config.ini; empty when it was not found
 };
+
+// Remembers config.lastProject in config.ini.
+bool SaveLastProject(const AppConfig& config);
 
 // Looks for config.ini next to the executable, then in its parent folders
 // (the executable lives in bin\<Config>\ during development).
