@@ -18,12 +18,11 @@ const float kErrorHeight = 26.0f;
 const float kFooterHeight = 60.0f;
 const float kPadding = 28.0f;
 const float kBrowseWidth = 40.0f;
-const std::size_t kMaxLength = 200;
 
 const wchar_t* const kLabels[] = {
-    L"Enter a name for this project:",
-    L"Enter an optional description:",
-    L"Specify the directory where the project folder is created:",
+    L"Indiquez le nom du projet :",
+    L"Indiquez une description (facultative) :",
+    L"Indiquez le r\u00E9pertoire o\u00F9 le dossier du projet est cr\u00E9\u00E9 :",
 };
 
 const COLORREF kErrorColor = RGB(0xE8, 0x6A, 0x6A);
@@ -77,7 +76,21 @@ ProjectDialog::Target ProjectDialog::HitTest(int x, int y) const {
     return Target::None;
 }
 
+bool ProjectDialog::OverText(int x, int y) const {
+    for (int field = 0; field < kFieldCount; ++field) {
+        if (FieldBox(field).Contains(x, y)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ProjectDialog::Result ProjectDialog::OnMouseMove(int x, int y) {
+    if (dragging_) {
+        fields_[focus_].OnMouseDrag(x);
+        caretLit_ = true;
+        return Result::Redraw;
+    }
     const Target target = HitTest(x, y);
     if (target == hovered_) {
         return Result::None;
@@ -88,12 +101,19 @@ ProjectDialog::Result ProjectDialog::OnMouseMove(int x, int y) {
 
 ProjectDialog::Result ProjectDialog::OnMouseDown(int x, int y) {
     pressed_ = HitTest(x, y);
-    // Clicking a field gives it the keyboard.
+    // Clicking a field gives it the keyboard, and puts the caret there.
+    int clicked = -1;
     switch (pressed_) {
-        case Target::NameField:        focus_ = kName; break;
-        case Target::DescriptionField: focus_ = kDescription; break;
-        case Target::FolderField:      focus_ = kFolder; break;
+        case Target::NameField:        clicked = kName; break;
+        case Target::DescriptionField: clicked = kDescription; break;
+        case Target::FolderField:      clicked = kFolder; break;
         default: break;
+    }
+    if (clicked >= 0) {
+        focus_ = clicked;
+        fields_[focus_].OnMouseDown(x);
+        dragging_ = true;
+        caretLit_ = true;
     }
     return Result::Redraw;
 }
@@ -102,6 +122,7 @@ ProjectDialog::Result ProjectDialog::OnMouseUp(int x, int y) {
     const Target target = HitTest(x, y);
     const bool clicked = target != Target::None && target == pressed_;
     pressed_ = Target::None;
+    dragging_ = false;
     if (!clicked) {
         return Result::Redraw;
     }
@@ -114,16 +135,11 @@ ProjectDialog::Result ProjectDialog::OnMouseUp(int x, int y) {
 }
 
 ProjectDialog::Result ProjectDialog::OnChar(wchar_t character) {
-    std::wstring& field = fields_[focus_];
-    if (character == L'\b') {
-        if (!field.empty()) {
-            field.pop_back();
-        }
-    } else if (character >= 32 && character != 127 && field.size() < kMaxLength) {
-        field.push_back(character);
-    } else {
+    // Text, Backspace, and Ctrl+A/C/X/V/Z/Y: all handled by the field.
+    if (!fields_[focus_].OnChar(character)) {
         return Result::None;
     }
+    caretLit_ = true;
     error_.clear();
     return Result::Redraw;
 }
@@ -133,11 +149,19 @@ ProjectDialog::Result ProjectDialog::OnKey(WPARAM key) {
         case VK_TAB: {
             const bool back = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
             focus_ = (focus_ + (back ? kFieldCount - 1 : 1)) % kFieldCount;
+            fields_[focus_].SelectAll();  // as Windows does: typing replaces
+            caretLit_ = true;
             return Result::Redraw;
         }
         case VK_RETURN: return Result::Create;
         case VK_ESCAPE: return Result::Cancel;
-        default:        return Result::None;
+        default:
+            // Arrows, Home, End, Delete.
+            if (fields_[focus_].OnKey(key)) {
+                caretLit_ = true;
+                return Result::Redraw;
+            }
+            return Result::None;
     }
 }
 
@@ -153,45 +177,33 @@ void ProjectDialog::Draw(UiCanvas& canvas) const {
     // Title, then the band that says what this page is for.
     TextStyle title;
     title.size = 13.0f;
-    canvas.Text(L"Project Setup", panel.left + kPadding, panel.top, panel.right,
+    canvas.Text(L"Configuration du projet", panel.left + kPadding, panel.top, panel.right,
                 panel.top + kTitleHeight, theme::kText, title);
     const float bandTop = panel.top + kTitleHeight;
     canvas.FillRect(panel.left, bandTop, panel.right, bandTop + kBandHeight, theme::kAccentStrong);
     TextStyle band;
     band.size = 16.0f;
     band.bold = true;
-    canvas.Text(L"Specify general settings", panel.left + kPadding, bandTop, panel.right,
-                bandTop + kBandHeight, theme::kText, band);
+    canvas.Text(L"Indiquez les param\u00E8tres g\u00E9n\u00E9raux", panel.left + kPadding, bandTop,
+                panel.right, bandTop + kBandHeight, theme::kOnAccent, band);
     canvas.StrokeRoundedRect(panel.left, panel.top, panel.right, panel.bottom, 8.0f,
                              theme::kSeparator);
 
     TextStyle label;
     label.size = 12.0f;
-    TextStyle value;
-    value.size = 13.0f;
-
     for (int field = 0; field < kFieldCount; ++field) {
         const Rect box = FieldBox(field);
         canvas.Text(kLabels[field], box.left, box.top - kLabelHeight, panel.right - kPadding,
                     box.top, theme::kTextDim, label);
 
         const bool focused = focus_ == field;
-        canvas.FillRoundedRect(box.left, box.top, box.right, box.bottom, 3.0f, theme::kChrome);
-        canvas.StrokeRoundedRect(box.left, box.top, box.right, box.bottom, 3.0f,
+        canvas.FillRoundedRect(box.left, box.top, box.right, box.bottom, 4.0f, theme::kChrome);
+        // On the middle of the pixels: one thin sharp line.
+        canvas.StrokeRoundedRect(box.left + 0.5f, box.top + 0.5f, box.right - 0.5f,
+                                 box.bottom - 0.5f, 4.0f,
                                  focused ? theme::kAccent : theme::kSeparator);
 
-        // A text too long for its box shows its end: where the typing happens.
-        std::wstring shown = fields_[field];
-        const float room = box.right - box.left - 18.0f;
-        while (shown.size() > 1 && canvas.TextWidth(shown, value) > room) {
-            shown.erase(0, 1);
-        }
-        canvas.Text(shown, box.left + 8.0f, box.top, box.right - 6.0f, box.bottom, theme::kText,
-                    value);
-        if (focused) {
-            const float caret = box.left + 9.5f + canvas.TextWidth(shown, value);
-            canvas.Line(caret, box.top + 6.0f, caret, box.bottom - 6.0f, theme::kText);
-        }
+        fields_[field].Draw(canvas, box.left, box.top, box.right, box.bottom, focused, caretLit_);
     }
 
     TextStyle centered;
@@ -220,10 +232,10 @@ void ProjectDialog::Draw(UiCanvas& canvas) const {
         const bool hot = hovered_ == target || pressed_ == target;
         COLORREF fill = primary ? theme::kAccentStrong : theme::kHover;
         if (hot) {
-            fill = primary ? theme::kAccent : theme::kPressed;
+            fill = primary ? theme::kAccentHover : theme::kPressed;
         }
         canvas.FillRoundedRect(box.left, box.top, box.right, box.bottom, 4.0f, fill);
-        canvas.Text(primary ? L"Create" : L"Cancel", box.left, box.top, box.right, box.bottom,
-                    theme::kText, centered);
+        canvas.Text(primary ? L"Cr\u00E9er" : L"Annuler", box.left, box.top, box.right,
+                    box.bottom, primary ? theme::kOnAccent : theme::kText, centered);
     }
 }

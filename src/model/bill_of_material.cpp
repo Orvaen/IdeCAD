@@ -37,5 +37,22 @@ std::vector<BomRow> BillOfMaterial(const PipeData& line) {
     if (flanges > 0) {
         rows.push_back({L"BRIDE A SOUDER", size, std::to_wstring(flanges)});
     }
+    // Valves, tees, reducers: counted by name, in the order they came.
+    std::vector<std::pair<std::wstring, int>> fittings;
+    for (const std::wstring& name : line.fittings) {
+        bool known = false;
+        for (auto& [seen, count] : fittings) {
+            if (seen == name) {
+                ++count;
+                known = true;
+            }
+        }
+        if (!known) {
+            fittings.push_back({name, 1});
+        }
+    }
+    for (const auto& [name, count] : fittings) {
+        rows.push_back({name, size, std::to_wstring(count)});
+    }
     return rows;
 }

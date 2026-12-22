@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <unordered_map>
+#include <vector>
 
 #include "geometry/mesh.h"
 #include "model/scene.h"
@@ -15,12 +16,16 @@ class SceneMeshes {
 public:
     // The triangles of the object at "index" in scene.Objects().
     const Mesh& Of(const Scene& scene, std::size_t index);
+    // The edges of the shape of that object (see feature_edges.h): six
+    // numbers per edge.
+    const std::vector<float>& EdgesOf(const Scene& scene, std::size_t index);
 
 private:
     // Forgets the objects that are no longer in the scene.
     void Prune(const Scene& scene);
 
     std::unordered_map<unsigned long long, Mesh> meshes_;  // by Scene::Id
+    std::unordered_map<unsigned long long, std::vector<float>> edges_;
     unsigned long long prunedRevision_ = 0;
 };
 

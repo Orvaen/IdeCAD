@@ -12,10 +12,12 @@ const COLORREF kSystemBorderColor = 0xFFFFFFFF;
 struct Settings {
     bool antialiasing = true;  // smooth edges in the 3D view (MSAA)
     bool showGrid = true;      // grid and axes on the ground
+    bool lightTheme = false;   // light colors for the interface and the 3D view
     bool ortho = true;         // pipe runs parallel to X or Y (F8)
     bool nozzleSnap = true;    // pipe points jump onto nearby nozzles
     double snapStep = 50.0;    // placed points are multiples of this, in mm
     double elevation = 500.0;  // level of a pipe line started in empty space, in mm
+    int threads = 0;           // cores used for long work (drawings); 0: all of them
 };
 
 // Settings read from config.ini. Every field has a default, so the
@@ -36,12 +38,10 @@ struct AppConfig {
     COLORREF borderUnfocused = kSystemBorderColor;
 
     Settings settings;
-    std::wstring lastProject;  // project file opened last, reopened at start
+    // Address of the Idem Prefa server whose accounts open IdeCAD.
+    std::wstring server = L"http://localhost:8080";
     std::wstring file;  // full path of config.ini; empty when it was not found
 };
-
-// Remembers config.lastProject in config.ini.
-bool SaveLastProject(const AppConfig& config);
 
 // Looks for config.ini next to the executable, then in its parent folders
 // (the executable lives in bin\<Config>\ during development).

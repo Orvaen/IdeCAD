@@ -19,6 +19,15 @@ enum class Icon {
     ProjectNew,
     ProjectOpen,
     ProjectSave,
+    ProjectList,
+    SteelBeam,
+    SteelColumn,
+    SteelPlate,
+    SteelStiffener,
+    AssemblySheet,
+    PointCloud,
+    Move,
+    Valve,
 };
 
 // Side of the square an icon is drawn in, in pixels.
@@ -26,3 +35,7 @@ const float kIconSize = 32.0f;
 
 // Draws an icon with its top-left corner at (x, y).
 void DrawIcon(UiCanvas& canvas, Icon icon, float x, float y);
+
+// Draws the badge of the application (IdeCAD-logo\svg\IdeCAD-badge.svg) in a
+// square of the given side, with its top-left corner at (x, y).
+void DrawAppLogo(UiCanvas& canvas, float x, float y, float size);

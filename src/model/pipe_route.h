@@ -21,6 +21,16 @@ struct RoutePiece {
 };
 std::vector<RoutePiece> RoutePieces(const std::vector<Vec3>& points, const PipeSpec& spec);
 
+// Adds a gate valve with its flanges and its handwheel on a line, centered
+// on "center" of one of its runs, which goes along "direction".
+void AppendValve(SceneObject& line, Vec3 center, Vec3 direction);
+// Half of the length a valve takes on its run.
+double ValveHalfLength(const PipeSpec& spec);
+
+// What a new line needs where its ends touch the lines of "scene": a
+// reducer on an end of another size, a tee or a branch on a run.
+void ConnectToPipes(SceneObject& line, const Scene& scene);
+
 // Builds a complete pipe line object: shape and data. A line that starts or
 // ends on a nozzle of "scene" gets a flange there.
 SceneObject MakePipeLine(const std::vector<Vec3>& points, const PipeSpec& spec,

@@ -30,6 +30,7 @@ public:
     // must be drawn again.
     unsigned long long Revision() const { return revision_; }
     std::size_t PointCount() const { return points_.size(); }
+    const std::vector<Vec3>& Points() const { return points_; }
 
     // Ortho mode (F8 in AutoCAD): keeps each run parallel to the X or Y axis.
     bool Ortho() const { return ortho_; }
@@ -43,6 +44,8 @@ public:
     void MoveCursor(const Ray& ray, bool vertical);
     // Puts that point on a nozzle instead: the line connects to it.
     void SnapTo(const Nozzle& nozzle);
+    // Puts it on an exact point found by the caller (on another line).
+    void SnapPoint(Vec3 point);
     // Fixes the point under the cursor as the next point of the line.
     void AddPoint();
     void RemoveLastPoint();

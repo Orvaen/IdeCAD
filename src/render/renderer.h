@@ -13,6 +13,7 @@
 #include "render/graphics_device.h"
 #include "render/ground_grid.h"
 #include "render/mesh_pipeline.h"
+#include "render/point_pipeline.h"
 #include "render/ui_canvas.h"
 #include "view/camera.h"
 #include "view/viewport.h"
@@ -33,13 +34,38 @@ public:
         sceneUploaded_ = false;
         viewImageValid_ = false;
     }
+    // The points of a scan to show behind the model, or none. They belong
+    // to the caller and must stay where they are while they are shown.
+    void SetPointCloud(const std::vector<CloudPoint>* points) {
+        cloud_ = points;
+        cloudUploaded_ = false;
+        viewImageValid_ = false;
+    }
+    // Where the scan was moved to.
+    void SetPointCloudOffset(Vec3 offset) {
+        cloudOffset_ = offset;
+        viewImageValid_ = false;
+        cloudImageValid_ = false;
+    }
+    // While the view changes, a scan is drawn thinner, to keep up with the
+    // mouse. True once after such a frame: the caller then asks for the
+    // whole scan with Refine() when the view has stopped changing.
+    bool TakeCoarse() {
+        const bool coarse = drewCoarse_;
+        drewCoarse_ = false;
+        return coarse;
+    }
+    void Refine() {
+        refine_ = true;
+        viewImageValid_ = false;
+    }
     // What to draw in one frame.
     struct Frame {
         const OrbitCamera& camera;
         const Scene& scene;
         SceneMeshes& meshes;  // triangles of the scene's objects
-        // Position in the scene of the object to highlight, if any.
-        std::optional<std::size_t> selected;
+        // Positions in the scene of the objects to highlight, in order.
+        std::vector<std::size_t> selected;
         // An object being drawn by a command, not yet part of the scene.
         const SceneObject* preview = nullptr;
         // Changes when the preview does (see the commands' Revision()).
@@ -65,6 +91,7 @@ private:
 
     void DrawView(const Frame& frame, const AppConfig& config);
     void DrawSolids(const Frame& frame, const float viewProjection[16]);
+    void DrawEdges(const float viewProjection[16]);
     void DrawGrid(const OrbitCamera& camera, const AppConfig& config,
                   const float viewProjection[16], const float background[4]);
     void DrawInterface(const std::function<void(UiCanvas&)>& drawInterface);
@@ -76,14 +103,27 @@ private:
     UiCanvas canvas_;
     FlatPipeline flat_;
     MeshPipeline solids_;
+    PointPipeline points_;
+    const std::vector<CloudPoint>* cloud_ = nullptr;
+    bool cloudUploaded_ = false;
+    Vec3 cloudOffset_;
+    bool refine_ = false;      // the next frame shows every point
+    bool drewCoarse_ = false;  // the last frame drawn did not
+    // The whole scan as last drawn, kept by the device: while the view stays
+    // the same, it is put back instead of being drawn again.
+    bool cloudImageValid_ = false;
+    OrbitCamera cloudCamera_;
+    Viewport cloudViewport_;
+    COLORREF cloudBackground_ = 0;
     GroundGrid grid_;
     MeshBuffer sceneBuffer_;
     MeshBuffer previewBuffer_;
     Mesh sceneMesh_;
+    std::vector<FlatVertex> sceneEdges_;  // the edges of the solids, two corners each
     Mesh previewMesh_;
     bool sceneUploaded_ = false;
     unsigned long long sceneRevision_ = 0;
-    std::optional<std::size_t> sceneSelection_;
+    std::vector<std::size_t> sceneSelection_;
 
     // The 3D view is drawn in an image that is kept between frames: while
     // nothing in it changes (the mouse only moves over the ribbon, a letter
@@ -92,7 +132,7 @@ private:
     OrbitCamera viewCamera_;
     Viewport viewViewport_;
     unsigned long long viewSceneRevision_ = 0;
-    std::optional<std::size_t> viewSelection_;
+    std::vector<std::size_t> viewSelection_;
     bool viewHasPreview_ = false;
     unsigned long long viewPreviewRevision_ = 0;
 };

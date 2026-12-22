@@ -4,7 +4,7 @@
 #include "model/scene.h"
 
 // The kinds of equipment that can be placed in the model.
-enum class EquipmentKind { Tank, Pump };
+enum class EquipmentKind { Tank, Pump, Vessel };
 
 // Builds a piece of equipment standing on "base" (the point of the floor
 // under its center), with the nozzles pipes connect to.

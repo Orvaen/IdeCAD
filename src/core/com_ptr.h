@@ -20,6 +20,17 @@ public:
         return &pointer_;
     }
 
+    // Gives the object away without releasing it, or takes one over.
+    T* Detach() {
+        T* pointer = pointer_;
+        pointer_ = nullptr;
+        return pointer;
+    }
+    void Attach(T* pointer) {
+        Reset();
+        pointer_ = pointer;
+    }
+
     void Reset() {
         if (pointer_) {
             pointer_->Release();

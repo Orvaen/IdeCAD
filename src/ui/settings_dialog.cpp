@@ -24,15 +24,16 @@ struct Row {
 };
 
 const Row kRows[] = {
-    {Row::Kind::Header, L"Display", nullptr, nullptr},
-    {Row::Kind::Toggle, L"Antialiasing (smoother edges, more GPU work)",
+    {Row::Kind::Header, L"Affichage", nullptr, nullptr},
+    {Row::Kind::Toggle, L"Anticr\u00E9nelage (bords plus lisses, plus de travail GPU)",
      &Settings::antialiasing, nullptr},
-    {Row::Kind::Toggle, L"Ground grid", &Settings::showGrid, nullptr},
-    {Row::Kind::Header, L"Drafting", nullptr, nullptr},
-    {Row::Kind::Toggle, L"Ortho mode (F8)", &Settings::ortho, nullptr},
-    {Row::Kind::Toggle, L"Snap to nozzles", &Settings::nozzleSnap, nullptr},
-    {Row::Kind::Stepper, L"Snap step (mm)", nullptr, &Settings::snapStep},
-    {Row::Kind::Stepper, L"Default pipe elevation (mm)", nullptr, &Settings::elevation},
+    {Row::Kind::Toggle, L"Grille au sol", &Settings::showGrid, nullptr},
+    {Row::Kind::Toggle, L"Th\u00E8me clair", &Settings::lightTheme, nullptr},
+    {Row::Kind::Header, L"Dessin", nullptr, nullptr},
+    {Row::Kind::Toggle, L"Mode ortho (F8)", &Settings::ortho, nullptr},
+    {Row::Kind::Toggle, L"Accrochage aux piquages", &Settings::nozzleSnap, nullptr},
+    {Row::Kind::Stepper, L"Pas d'accrochage (mm)", nullptr, &Settings::snapStep},
+    {Row::Kind::Stepper, L"Niveau par d\u00E9faut des tuyaux (mm)", nullptr, &Settings::elevation},
 };
 const int kRowCount = static_cast<int>(sizeof(kRows) / sizeof(kRows[0]));
 
@@ -204,7 +205,7 @@ void SettingsDialog::Draw(UiCanvas& canvas) const {
                                       : (hot ? theme::kPressed : theme::kHover));
             const float knob = on ? control.right - 10 : control.left + 10;
             const float middle = (control.top + control.bottom) / 2;
-            canvas.FillRoundedRect(knob - 7, middle - 7, knob + 7, middle + 7, 7.0f, theme::kText);
+            canvas.FillRoundedRect(knob - 7, middle - 7, knob + 7, middle + 7, 7.0f, theme::kOnAccent);
         } else {
             const Rect minus = ControlRect(row, Target::Kind::Minus);
             const Rect plus = ControlRect(row, Target::Kind::Plus);
@@ -236,10 +237,10 @@ void SettingsDialog::Draw(UiCanvas& canvas) const {
         const bool primary = kind == Target::Kind::Ok;
         COLORREF fill = primary ? theme::kAccentStrong : theme::kHover;
         if (pressed_ == self || hovered_ == self) {
-            fill = primary ? theme::kAccent : theme::kPressed;
+            fill = primary ? theme::kAccentHover : theme::kPressed;
         }
         canvas.FillRoundedRect(box.left, box.top, box.right, box.bottom, 4.0f, fill);
-        canvas.Text(primary ? L"OK" : L"Cancel", box.left, box.top, box.right, box.bottom,
-                    theme::kText, centered);
+        canvas.Text(primary ? L"OK" : L"Annuler", box.left, box.top, box.right, box.bottom,
+                    primary ? theme::kOnAccent : theme::kText, centered);
     }
 }

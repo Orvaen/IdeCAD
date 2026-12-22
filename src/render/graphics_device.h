@@ -26,6 +26,11 @@ public:
     void BeginScene(const float clearColor[4]);
     // Restricts the 3D drawing to a rectangle of the window, in pixels.
     void SetViewport(int x, int y, int width, int height);
+    // Keeps what is drawn so far (colors and depths), and puts it back in a
+    // later frame instead of drawing it again.
+    bool SaveScene();
+    bool HasSavedScene() const { return static_cast<bool>(savedScene_); }
+    void RestoreScene();
     // Copies the finished scene to the screen image.
     void EndScene();
     // The screen image, for the 2D interface drawn on top of the scene.
@@ -53,6 +58,8 @@ private:
     ComPtr<ID3D11Texture2D> screen_;
     ComPtr<ID3D11Texture2D> scene_;
     ComPtr<ID3D11RenderTargetView> sceneView_;
+    ComPtr<ID3D11Texture2D> savedScene_;
+    ComPtr<ID3D11Texture2D> savedDepth_;
     ComPtr<ID3D11DepthStencilView> depthView_;
     ComPtr<ID3D11RasterizerState> rasterizer_;
 };

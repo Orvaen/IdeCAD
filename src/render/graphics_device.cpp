@@ -123,6 +123,8 @@ void GraphicsDevice::ReleaseTargets() {
         context_->OMSetRenderTargets(0, nullptr, nullptr);
     }
     depthView_.Reset();
+    savedScene_.Reset();
+    savedDepth_.Reset();
     sceneView_.Reset();
     scene_.Reset();
     screen_.Reset();
@@ -151,6 +153,43 @@ bool GraphicsDevice::Resize(UINT width, UINT height) {
         return false;
     }
     return CreateTargets();
+}
+
+bool GraphicsDevice::SaveScene() {
+    if (!scene_ || !depthView_) {
+        return false;
+    }
+    ComPtr<ID3D11Resource> depth;
+    depthView_->GetResource(depth.Put());
+    if (!savedScene_ || !savedDepth_) {
+        savedScene_.Reset();
+        savedDepth_.Reset();
+        D3D11_TEXTURE2D_DESC color = {};
+        scene_->GetDesc(&color);
+        color.BindFlags = D3D11_BIND_RENDER_TARGET;
+        D3D11_TEXTURE2D_DESC depths = color;
+        depths.Format = DXGI_FORMAT_D32_FLOAT;
+        depths.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        if (FAILED(device_->CreateTexture2D(&color, nullptr, savedScene_.Put())) ||
+            FAILED(device_->CreateTexture2D(&depths, nullptr, savedDepth_.Put()))) {
+            savedScene_.Reset();
+            savedDepth_.Reset();
+            return false;
+        }
+    }
+    context_->CopyResource(savedScene_.Get(), scene_.Get());
+    context_->CopyResource(savedDepth_.Get(), depth.Get());
+    return true;
+}
+
+void GraphicsDevice::RestoreScene() {
+    if (!savedScene_ || !savedDepth_ || !depthView_) {
+        return;
+    }
+    ComPtr<ID3D11Resource> depth;
+    depthView_->GetResource(depth.Put());
+    context_->CopyResource(scene_.Get(), savedScene_.Get());
+    context_->CopyResource(depth.Get(), savedDepth_.Get());
 }
 
 void GraphicsDevice::BeginScene(const float clearColor[4]) {

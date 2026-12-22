@@ -20,7 +20,6 @@ const COLORREF kFrame = RGB(0x2A, 0x3C, 0xD0);
 const COLORREF kPipe = RGB(0x00, 0xC8, 0x1E);
 const COLORREF kDimension = RGB(0xE0, 0x20, 0x20);
 
-const float kSheetMargin = 14.0f;    // around the paper
 const float kFrameMargin = 8.0f;     // between the paper's edge and its frame
 const float kSideWidth = 340.0f;     // column of the tables
 const float kDrawingMargin = 80.0f;  // free space around the route, for dimensions
@@ -328,11 +327,13 @@ std::wstring Today() {
 }
 
 // The title block in the bottom-right corner: values above, their names below.
-void DrawTitleBlock(UiCanvas& canvas, const PipeData& line, float right, float bottom) {
+void DrawTitleBlock(UiCanvas& canvas, const PipeData& line, const IsoSheetInfo& info,
+                    float right, float bottom) {
     const std::pair<const wchar_t*, float> columns[] = {
         {L"Nom du projet", 110.0f}, {L"Num\u00E9ro de ligne", 110.0f}, {L"Dessin\u00E9 par", 90.0f},
         {L"Approuv\u00E9 par", 90.0f}, {L"Date", 58.0f}, {L"Ind", 28.0f}};
-    const std::wstring values[] = {L"IdeCAD", line.tag, L"", L"", Today(), L"0"};
+    const std::wstring values[] = {info.project.empty() ? L"IdeCAD" : info.project,
+                                   line.tag, info.drawnBy, L"", Today(), L"0"};
 
     float width = 0.0f;
     for (const auto& column : columns) {
@@ -351,7 +352,10 @@ void DrawTitleBlock(UiCanvas& canvas, const PipeData& line, float right, float b
         if (c > 0) {
             canvas.Line(x, top, x, bottom, kInk);
         }
+        // A long name is cut at the edge of its box, not written over the next.
+        canvas.PushClip(x + 2.0f, top, x + columns[c].second - 2.0f, top + kTitleRowHeight);
         canvas.Text(values[c], x, top, x + columns[c].second, top + kTitleRowHeight, kInk, value);
+        canvas.PopClip();
         canvas.Text(columns[c].first, x, top + kTitleRowHeight, x + columns[c].second, bottom, kInk,
                     name);
         x += columns[c].second;
@@ -360,16 +364,12 @@ void DrawTitleBlock(UiCanvas& canvas, const PipeData& line, float right, float b
 
 }  // namespace
 
-void DrawIsoSheet(UiCanvas& canvas, const PipeData& line, float left, float top, float right,
-                  float bottom) {
+void DrawIsoSheet(UiCanvas& canvas, const PipeData& line, const IsoSheetInfo& info, float left,
+                  float top, float right, float bottom) {
     if (line.points.size() < 2) {
         return;
     }
     // The paper, with its frame.
-    left += kSheetMargin;
-    top += kSheetMargin;
-    right -= kSheetMargin;
-    bottom -= kSheetMargin;
     canvas.FillRect(left, top, right, bottom, kPaper);
     left += kFrameMargin;
     top += kFrameMargin;
@@ -410,5 +410,5 @@ void DrawIsoSheet(UiCanvas& canvas, const PipeData& line, float left, float top,
                {L"VISA", 44.0f}},
               weldRows);
 
-    DrawTitleBlock(canvas, line, right, bottom);
+    DrawTitleBlock(canvas, line, info, right, bottom);
 }

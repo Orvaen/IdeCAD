@@ -52,6 +52,8 @@ private:
         std::wstring command;
         std::vector<std::wstring> items;
         int selected = 0;
+        // A long list is laid out in columns of this many items; 0: one column.
+        int rows = 0;
     };
     struct Panel {
         std::wstring title;
@@ -85,6 +87,9 @@ private:
     // Where the box of a panel's drop-down is, and its list once open.
     Rect DropdownBox(int panel) const;
     Rect ListBox(int panel) const;
+    // Rows and columns the open list of a panel is laid out in.
+    int ListRows(int panel) const;
+    int ListColumns(int panel) const;
     void DrawDropdown(UiCanvas& canvas, int panel) const;
     void DrawOpenList(UiCanvas& canvas) const;
     static int TabWidth(const Tab& tab);

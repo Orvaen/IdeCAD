@@ -4,8 +4,9 @@
 
 #include "render/ui_canvas.h"
 
-// The status bar at the bottom of the window: it shows what the running
-// command asks for and the messages of the application. Commands are not
+// A small label over the bottom of the 3D view, shown only while a command
+// waits for something: what it asks for, and the figures being typed. The
+// messages of the application are kept but not shown. Commands are not
 // typed there; only the figures of a point are (a length, coordinates), and
 // only while a command is waiting for a point.
 class CommandLine {

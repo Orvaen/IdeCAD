@@ -110,6 +110,12 @@ void PipeCommand::SnapTo(const Nozzle& nozzle) {
     }
 }
 
+void PipeCommand::SnapPoint(Vec3 point) {
+    if (active_ && !TurnsBack(point)) {
+        SetCursor(point, std::nullopt);
+    }
+}
+
 void PipeCommand::SetCursor(Vec3 point, std::optional<Vec3> snapDirection) {
     const bool same = cursor_ && Length(*cursor_ - point) == 0.0 &&
                       snapDirection_.has_value() == snapDirection.has_value();

@@ -1,5 +1,7 @@
 #include "ui/command_line.h"
 
+#include <cmath>
+
 #include <cwctype>
 
 #include "ui/theme.h"
@@ -35,24 +37,26 @@ std::wstring CommandLine::Take() {
 
 void CommandLine::Draw(UiCanvas& canvas, float left, float top, float right,
                        const std::wstring& prompt) const {
-    const float bottom = top + kHeight;
-    canvas.FillRect(left, top, right, bottom, theme::kPanelTitle);
-    canvas.Line(left, top + 0.5f, right, top + 0.5f, theme::kSeparator);
-
-    float x = left + kTextLeft;
-    if (!message_.empty() && input_.empty()) {
-        canvas.Text(message_, x, top, right, bottom, theme::kTextDim);
+    // No bar: only a small label over the bottom of the view, and only while
+    // a command waits for something or a figure is being typed.
+    if (prompt.empty() && input_.empty()) {
         return;
     }
-    if (!prompt.empty()) {
-        const std::wstring text = prompt + L" ";
-        canvas.Text(text, x, top, right, bottom, theme::kTextDim);
-        x += canvas.TextWidth(text);
-    } else if (input_.empty()) {
-        return;  // nothing to say
+    const std::wstring text = prompt.empty() ? std::wstring() : prompt + L" ";
+    const float promptWidth = canvas.TextWidth(text);
+    const float inputWidth = canvas.TextWidth(input_);
+    const float width = promptWidth + inputWidth + 2.0f * kTextLeft + 4.0f;
+    const float x = std::floor((left + right - width) / 2.0f);
+    const float labelTop = top - 14.0f, bottom = labelTop + kHeight;
+    canvas.FillRoundedRect(x, labelTop, x + width, bottom, 8.0f, theme::kPanelTitle);
+    canvas.StrokeRoundedRect(x + 0.5f, labelTop + 0.5f, x + width - 0.5f, bottom - 0.5f, 8.0f,
+                             theme::kSeparator);
+    canvas.Text(text, x + kTextLeft, labelTop, x + width, bottom, theme::kTextDim);
+    const float inputLeft = x + kTextLeft + promptWidth;
+    canvas.Text(input_, inputLeft, labelTop, x + width, bottom, theme::kText);
+    if (!input_.empty()) {
+        // Exactly one column of pixels: between two, it comes out wide and grey.
+        const float caret = std::floor(inputLeft + inputWidth + 1.0f);
+        canvas.FillRect(caret, labelTop + 8, caret + 1.0f, bottom - 8, theme::kText);
     }
-    canvas.Text(input_, x, top, right, bottom, theme::kText);
-    // Text cursor after what was typed.
-    const float caret = x + canvas.TextWidth(input_) + 1.5f;
-    canvas.Line(caret, top + 8, caret, bottom - 8, theme::kText);
 }

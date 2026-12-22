@@ -7,6 +7,8 @@
 #include <utility>
 #include <variant>
 
+#include "model/steel.h"
+
 namespace {
 
 const char kHeader[] = "IDECAD-MODEL 1";
@@ -46,6 +48,26 @@ void WriteFrame(FILE* file, const Frame& frame) {
     WriteVec(file, frame.xAxis);
     WriteVec(file, frame.yAxis);
     WriteVec(file, frame.zAxis);
+}
+
+// Steel is kept as what it is (profile, ends, plate, holes), not as its
+// shapes: those are made again when the model is read.
+void WriteSteel(FILE* file, const SteelData& steel) {
+    if (steel.kind == SteelData::Kind::Profile) {
+        std::fprintf(file, "steelprofile %.17g", steel.roll);
+        WriteVec(file, steel.start);
+        WriteVec(file, steel.end);
+        std::fputc('\n', file);
+    } else {
+        std::fputs("steelplate", file);
+        WriteFrame(file, steel.frame);
+        std::fprintf(file, " %.17g %.17g %.17g\n", steel.width, steel.length, steel.thickness);
+        for (const SteelHole& hole : steel.holes) {
+            std::fprintf(file, "hole %.17g %.17g %.17g\n", hole.x, hole.y, hole.diameter);
+        }
+    }
+    std::fprintf(file, "profile %s\n", ToUtf8(steel.profile).c_str());
+    std::fprintf(file, "material %s\n", ToUtf8(steel.material).c_str());
 }
 
 void WriteSolid(FILE* file, const Solid& solid) {
@@ -137,8 +159,30 @@ bool ReadObject(FILE* file, SceneObject& object) {
         const char* rest = line.rest.c_str();
         Frame frame;
         double v[6];
+        double numbers[15];
         if (line.keyword == "end") {
-            return true;
+            return RebuildSteel(object);  // false for a profile the catalogue does not know
+        } else if (line.keyword == "steelprofile" && ReadNumbers(rest, numbers, 7)) {
+            SteelData steel;
+            steel.kind = SteelData::Kind::Profile;
+            steel.roll = numbers[0];
+            steel.start = ToVec(numbers + 1);
+            steel.end = ToVec(numbers + 4);
+            object.steel = std::move(steel);
+        } else if (line.keyword == "steelplate" && ReadNumbers(rest, numbers, 15)) {
+            SteelData steel;
+            steel.kind = SteelData::Kind::Plate;
+            steel.frame = ToFrame(numbers);
+            steel.width = numbers[12];
+            steel.length = numbers[13];
+            steel.thickness = numbers[14];
+            object.steel = std::move(steel);
+        } else if (line.keyword == "hole" && object.steel && ReadNumbers(rest, v, 3)) {
+            object.steel->holes.push_back({v[0], v[1], v[2]});
+        } else if (line.keyword == "profile" && object.steel) {
+            object.steel->profile = FromUtf8(line.rest);
+        } else if (line.keyword == "material" && object.steel) {
+            object.steel->material = FromUtf8(line.rest);
         } else if (line.keyword == "box" && ReadSolid(rest, 3, frame, v)) {
             object.solids.push_back({frame, Box{v[0], v[1], v[2]}});
         } else if (line.keyword == "cylinder" && ReadSolid(rest, 2, frame, v)) {
@@ -160,6 +204,8 @@ bool ReadObject(FILE* file, SceneObject& object) {
             object.pipe->tag = FromUtf8(line.rest);
         } else if (line.keyword == "size" && object.pipe) {
             object.pipe->size = FromUtf8(line.rest);
+        } else if (line.keyword == "fitting" && object.pipe) {
+            object.pipe->fittings.push_back(FromUtf8(line.rest));
         } else if (line.keyword == "point" && object.pipe && ReadNumbers(rest, v, 3)) {
             object.pipe->points.push_back(ToVec(v));
         } else {
@@ -179,8 +225,12 @@ bool SaveModel(const std::wstring& path, const Scene& scene) {
     std::fprintf(file, "%s\n", kHeader);
     for (const SceneObject& object : scene.Objects()) {
         std::fprintf(file, "object %06lX\n", static_cast<unsigned long>(object.color));
-        for (const Solid& solid : object.solids) {
-            WriteSolid(file, solid);
+        if (object.steel) {
+            WriteSteel(file, *object.steel);
+        } else {
+            for (const Solid& solid : object.solids) {
+                WriteSolid(file, solid);
+            }
         }
         for (const Nozzle& nozzle : object.nozzles) {
             std::fputs("nozzle", file);
@@ -194,6 +244,9 @@ bool SaveModel(const std::wstring& path, const Scene& scene) {
                          pipe.endConnected ? 1 : 0, pipe.spec.radius, pipe.spec.elbowRadius);
             std::fprintf(file, "tag %s\n", ToUtf8(pipe.tag).c_str());
             std::fprintf(file, "size %s\n", ToUtf8(pipe.size).c_str());
+            for (const std::wstring& fitting : pipe.fittings) {
+                std::fprintf(file, "fitting %s\n", ToUtf8(fitting).c_str());
+            }
             for (const Vec3& point : pipe.points) {
                 std::fputs("point", file);
                 WriteVec(file, point);

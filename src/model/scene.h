@@ -44,7 +44,16 @@ struct Torus {
     double sweepAngle = 6.283185307179586;  // radians; a full turn by default
 };
 
-using Geometry = std::variant<Box, Cylinder, Cone, Torus>;
+// A flat outline pushed along the frame's Z axis, from the frame origin:
+// steel profiles and plates. The outline is given in the frame's X and Y,
+// turning counter-clockwise when seen from the end of the Z axis; it may be
+// hollowed (an H, a U) but must not cross itself.
+struct Prism {
+    std::vector<std::pair<double, double>> outline;
+    double height = 0.0;
+};
+
+using Geometry = std::variant<Box, Cylinder, Cone, Torus, Prism>;
 
 // One shape placed in the model.
 struct Solid {
@@ -67,6 +76,37 @@ struct PipeData {
     std::vector<Vec3> points;  // the route: ends and corners, on the centerline
     bool startConnected = false;  // flanged to a nozzle at the first point
     bool endConnected = false;    // ... at the last point
+    // What was added on the line, one name each, for the list of material:
+    // valves, tees and branches on another line, reducers.
+    std::vector<std::wstring> fittings;
+};
+
+// A hole drilled through a plate, from the center of the plate.
+struct SteelHole {
+    double x = 0.0;
+    double y = 0.0;
+    double diameter = 0.0;
+};
+
+// What a piece of structural steel is, beyond its shape: this is what the
+// assembly drawings and their list of material are made from.
+struct SteelData {
+    enum class Kind { Profile, Plate };
+    Kind kind = Kind::Profile;
+    std::wstring profile;   // "HEB 200", or "PL 15x350x350" for a plate
+    std::wstring material;  // "S275"
+    // A profile runs from "start" to "end" (the line through the middle of
+    // its section), turned by "roll" radians around it.
+    Vec3 start;
+    Vec3 end;
+    double roll = 0.0;
+    // A plate lies on the XY plane of "frame", centered on its origin, its
+    // thickness rising along Z.
+    Frame frame;
+    double width = 0.0;   // along the frame's X
+    double length = 0.0;  // along the frame's Y
+    double thickness = 0.0;
+    std::vector<SteelHole> holes;
 };
 
 // One thing of the model, selected as a whole: a tank, a pipe line, a pump...
@@ -76,7 +116,28 @@ struct SceneObject {
     COLORREF color = RGB(0xB8, 0xB6, 0xC2);
     std::vector<Nozzle> nozzles;
     std::optional<PipeData> pipe;  // set for pipe lines only
+    std::optional<SteelData> steel;  // set for structural steel only
 };
+
+// Moves an object as a whole: its shape and what it is.
+inline void Translate(SceneObject& object, Vec3 by) {
+    for (Solid& solid : object.solids) {
+        solid.frame.origin = solid.frame.origin + by;
+    }
+    for (Nozzle& nozzle : object.nozzles) {
+        nozzle.position = nozzle.position + by;
+    }
+    if (object.pipe) {
+        for (Vec3& point : object.pipe->points) {
+            point = point + by;
+        }
+    }
+    if (object.steel) {
+        object.steel->start = object.steel->start + by;
+        object.steel->end = object.steel->end + by;
+        object.steel->frame.origin = object.steel->frame.origin + by;
+    }
+}
 
 // Everything in the model, independent of how it is displayed.
 class Scene {
@@ -95,6 +156,24 @@ public:
         }
     }
 
+    // Moves an object. It gets a new number: what was kept of its shape
+    // under the old one is out of date.
+    void Move(std::size_t index, Vec3 by) {
+        if (index < objects_.size()) {
+            Translate(objects_[index], by);
+            ids_[index] = ++lastId_;
+            ++revision_;
+        }
+    }
+    // Puts another object in the place of one. It gets a new number: what
+    // was kept of the shape of the old one is out of date.
+    void Replace(std::size_t index, SceneObject object) {
+        if (index < objects_.size()) {
+            objects_[index] = std::move(object);
+            ids_[index] = ++lastId_;
+            ++revision_;
+        }
+    }
     const std::vector<SceneObject>& Objects() const { return objects_; }
 
     // A number that identifies the object at "index" for as long as it is in

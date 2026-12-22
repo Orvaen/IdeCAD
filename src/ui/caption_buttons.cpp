@@ -6,11 +6,18 @@
 
 namespace {
 
-// Glyphs are drawn in a square of this many pixels, centered in the button.
-const int kGlyphSize = 10;
+// Size of the glyphs, centered in the button: the one of Windows 11.
+const float kGlyphSize = 10.0f;
 
-const COLORREF kGlyphFocused = RGB(0xFF, 0xFF, 0xFF);
-const COLORREF kGlyphUnfocused = RGB(0x8B, 0x8B, 0x8B);
+// Their places in "Segoe Fluent Icons" (ChromeMinimize, ChromeMaximize,
+// ChromeRestore, ChromeClose).
+const wchar_t kGlyphMinimize[] = L"\uE921";
+const wchar_t kGlyphMaximize[] = L"\uE922";
+const wchar_t kGlyphRestore[] = L"\uE923";
+const wchar_t kGlyphClose[] = L"\uE8BB";
+
+const COLORREF& kGlyphFocused = theme::kText;
+const COLORREF& kGlyphUnfocused = theme::kTextDim;
 const COLORREF kCloseHover = RGB(0xC4, 0x2B, 0x1C);
 const COLORREF kClosePressed = RGB(0xA6, 0x27, 0x1B);
 
@@ -64,33 +71,20 @@ void CaptionButtons::Draw(UiCanvas& canvas, bool focused, bool maximized) const 
             canvas.FillRect(left, 0.0f, left + kButtonWidth, kButtonHeight, fill);
         }
 
+        // The glyphs Windows 11 itself draws in its title bars (rounded
+        // corners), taken from its pictogram font.
         const COLORREF color = (focused || highlighted) ? kGlyphFocused : kGlyphUnfocused;
-        const float x = left + (kButtonWidth - kGlyphSize) / 2;
-        const float y = (kButtonHeight - kGlyphSize) / 2;
-
-        switch (button) {
-            case CaptionButton::Minimize:
-                canvas.Line(x, y + 5.5f, x + kGlyphSize, y + 5.5f, color);
-                break;
-            case CaptionButton::Maximize:
-                if (maximized) {
-                    // "Restore": a square in front, the corner of another behind.
-                    canvas.StrokeRect(x, y + 2, x + 8, y + 10, color);
-                    canvas.Line(x + 2, y + 0.5f, x + 10, y + 0.5f, color);
-                    canvas.Line(x + 9.5f, y, x + 9.5f, y + 8, color);
-                    canvas.Line(x + 2.5f, y, x + 2.5f, y + 2, color);
-                    canvas.Line(x + 8, y + 7.5f, x + 10, y + 7.5f, color);
-                } else {
-                    canvas.StrokeRect(x, y, x + kGlyphSize, y + kGlyphSize, color);
-                }
-                break;
-            case CaptionButton::Close:
-                canvas.Line(x, y, x + kGlyphSize, y + kGlyphSize, color);
-                canvas.Line(x + kGlyphSize, y, x, y + kGlyphSize, color);
-                break;
-            default:
-                break;
+        const wchar_t* glyph = kGlyphClose;
+        if (button == CaptionButton::Minimize) {
+            glyph = kGlyphMinimize;
+        } else if (button == CaptionButton::Maximize) {
+            glyph = maximized ? kGlyphRestore : kGlyphMaximize;
         }
+        TextStyle style;
+        style.icons = true;
+        style.size = kGlyphSize;
+        style.horizontal = TextStyle::Align::Center;
+        canvas.Text(glyph, left, 0.0f, left + kButtonWidth, kButtonHeight, color, style);
     }
 }
 

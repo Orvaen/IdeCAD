@@ -118,12 +118,63 @@ SceneObject BuildPump(Vec3 base) {
     return pump;
 }
 
+// A horizontal vessel along X on two saddles, with dished heads, two
+// nozzles on top and one at an end.
+SceneObject BuildVessel(Vec3 base) {
+    const double radius = 600.0;
+    const double shellLength = 3000.0;
+    const double axisHeight = 1150.0;
+    const double headDepth = 280.0;
+    const double largeNozzle = 109.55;  // DN 200
+    const double smallNozzle = 84.15;   // DN 150
+
+    SceneObject vessel;
+    vessel.color = kTankColor;
+    const Vec3 axis = base + kUp * axisHeight;
+    const Vec3 left = axis - kAlongX * (shellLength / 2.0);
+    const Vec3 right = axis + kAlongX * (shellLength / 2.0);
+    vessel.solids.push_back({Frame::Along(left, kAlongX), Cylinder{radius, shellLength}});
+    // The heads: a few conical bands, each end.
+    const int bands = 8;
+    const double quarterTurn = 1.5707963267948966;
+    for (const double side : {-1.0, 1.0}) {
+        const Vec3 rim = side < 0.0 ? left : right;
+        const Vec3 out = kAlongX * side;
+        for (int i = 0; i < bands; ++i) {
+            const double inner = quarterTurn * i / bands, outer = quarterTurn * (i + 1) / bands;
+            vessel.solids.push_back(
+                {Frame::Along(rim + out * (headDepth * std::sin(inner)), out),
+                 Cone{radius * std::cos(inner), radius * std::cos(outer),
+                      headDepth * (std::sin(outer) - std::sin(inner))}});
+        }
+    }
+    // The saddles: a web under the shell, on a base plate.
+    const double saddleHeight = axisHeight - radius * 0.6;
+    for (const double x : {-shellLength * 0.3, shellLength * 0.3}) {
+        vessel.solids.push_back({Frame{base + Vec3{x, 0.0, saddleHeight / 2.0}},
+                                 Box{180.0, radius * 1.5, saddleHeight}});
+        vessel.solids.push_back({Frame{base + Vec3{x, 0.0, 12.0}}, Box{340.0, radius * 1.8, 24.0}});
+    }
+    AddNozzle(vessel, axis + Vec3{-shellLength * 0.25, 0.0, radius - 50.0}, kUp, largeNozzle, 250.0);
+    AddNozzle(vessel, axis + Vec3{shellLength * 0.25, 0.0, radius - 50.0}, kUp, smallNozzle, 250.0);
+    AddNozzle(vessel, right + kAlongX * (headDepth - 40.0), kAlongX, largeNozzle, 240.0);
+    return vessel;
+}
+
 }  // namespace
 
 SceneObject BuildEquipment(EquipmentKind kind, Vec3 base) {
-    return kind == EquipmentKind::Tank ? BuildTank(base) : BuildPump(base);
+    switch (kind) {
+        case EquipmentKind::Pump:   return BuildPump(base);
+        case EquipmentKind::Vessel: return BuildVessel(base);
+        default:                    return BuildTank(base);
+    }
 }
 
 const wchar_t* EquipmentName(EquipmentKind kind) {
-    return kind == EquipmentKind::Tank ? L"Tank" : L"Pump";
+    switch (kind) {
+        case EquipmentKind::Pump:   return L"Pompe";
+        case EquipmentKind::Vessel: return L"Ballon horizontal";
+        default:                    return L"R\u00E9servoir";
+    }
 }

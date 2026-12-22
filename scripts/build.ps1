@@ -2,7 +2,7 @@
 #
 #   build.ps1                 Release build (default)
 #   build.ps1 Debug           Debug build
-#   build.ps1 Release -Jobs 4 limit parallel compiler processes
+#   build.ps1 Release -Jobs 6 parallel compiler processes (default: half the cores)
 #   build.ps1 -Rebuild        discard objects of this configuration, then build
 #   build.ps1 -Clean          delete objects and binaries of this configuration
 #   build.ps1 -Target arm64   cross-compile (default: host architecture)
@@ -17,7 +17,10 @@ param(
     [ValidateSet("Debug", "Release")]
     [string]$Config = "Release",
     [ValidateRange(1, 256)]
-    [int]$Jobs = [Environment]::ProcessorCount,
+    # Half of the cores by default: using all of them pins the CPU at 100% and
+    # sends the fans to full speed. "-Jobs N" (or IDECAD_JOBS=N) overrides it.
+    [int]$Jobs = $(if ($env:IDECAD_JOBS -match '^\d+$' -and [int]$env:IDECAD_JOBS -ge 1) { [int]$env:IDECAD_JOBS }
+                   else { [math]::Max(1, [math]::Ceiling([Environment]::ProcessorCount / 2)) }),
     [ValidateSet("x64", "arm64")]
     [string]$Target,
     [switch]$Rebuild,
@@ -31,7 +34,7 @@ $ErrorActionPreference = "Stop"
 $AppName    = "app.exe"
 $SourceDir  = "src"
 $Extensions = @(".cpp", ".cc", ".cxx", ".c", ".rc")
-$Libraries  = @("-luser32", "-lgdi32", "-ldwmapi", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-ld2d1", "-ldwrite", "-lcomdlg32", "-lshell32", "-lole32")
+$Libraries  = @("-luser32", "-lgdi32", "-ldwmapi", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-ld2d1", "-ldwrite", "-lcomdlg32", "-lshell32", "-lole32", "-lwinhttp", "-lcrypt32", "-lws2_32", "-lbcrypt", "-lwindowscodecs", "-luuid")
 
 function Join-ProcessArgs([string[]]$List) {
     ($List | ForEach-Object {
@@ -51,6 +54,9 @@ function Start-Tool([string]$Exe, [string[]]$ArgList) {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
+    # Below normal priority: the rest of the machine stays responsive during a build.
+    # (Fails harmlessly when the process has already exited.)
+    try { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
     [pscustomobject]@{
         Process = $p
         StdOut  = $p.StandardOutput.ReadToEndAsync()

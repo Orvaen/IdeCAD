@@ -1,2 +1,8 @@
 // Icon embedded in the executable: shown by Explorer, the taskbar and Alt+Tab.
 1 ICON "../../IdeCAD-logo/ico/IdeCAD.ico"
+
+// The typeface of the interface, Idem Text (SIL Open Font License, see
+// assets/fonts/OFL.txt): carried in the executable, so nothing has to be
+// installed on the computer. Numbers are those of render/ui_canvas.cpp.
+101 RCDATA "../../assets/fonts/IdemText-Regular.ttf"
+102 RCDATA "../../assets/fonts/IdemText-SemiBold.ttf"

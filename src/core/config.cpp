@@ -1,5 +1,7 @@
 #include "core/config.h"
 
+#include "core/parallel.h"
+
 #include <cmath>
 #include <cwchar>
 #include <string>
@@ -102,19 +104,19 @@ AppConfig LoadConfig() {
     Settings& settings = config.settings;
     settings.antialiasing = ReadInt(file, L"display", L"antialiasing", 1, 0, 1) != 0;
     settings.showGrid = ReadInt(file, L"display", L"grid", 1, 0, 1) != 0;
+    settings.lightTheme = ReadInt(file, L"display", L"light", 0, 0, 1) != 0;
     settings.ortho = ReadInt(file, L"drafting", L"ortho", 1, 0, 1) != 0;
     settings.nozzleSnap = ReadInt(file, L"drafting", L"nozzle_snap", 1, 0, 1) != 0;
     settings.snapStep = ReadInt(file, L"drafting", L"snap_step", 50, 1, 10000);
     settings.elevation = ReadInt(file, L"drafting", L"elevation", 500, -1000000, 1000000);
-    config.lastProject = ReadString(file, L"project", L"last", L"");
+    settings.threads = ReadInt(file, L"performance", L"threads", 0, 0, 256);
+    WorkerSetting() = settings.threads;
+    const std::wstring server = ReadString(file, L"account", L"server", L"");
+    if (!server.empty()) {
+        config.server = server;
+    }
     config.file = file;
     return config;
-}
-
-bool SaveLastProject(const AppConfig& config) {
-    return !config.file.empty() &&
-           WritePrivateProfileStringW(L"project", L"last", config.lastProject.c_str(),
-                                      config.file.c_str()) != FALSE;
 }
 
 bool SaveSettings(const AppConfig& config) {
@@ -129,9 +131,11 @@ bool SaveSettings(const AppConfig& config) {
     // Every key is attempted, even after a failure.
     bool saved = write(L"display", L"antialiasing", settings.antialiasing);
     saved = write(L"display", L"grid", settings.showGrid) && saved;
+    saved = write(L"display", L"light", settings.lightTheme) && saved;
     saved = write(L"drafting", L"ortho", settings.ortho) && saved;
     saved = write(L"drafting", L"nozzle_snap", settings.nozzleSnap) && saved;
     saved = write(L"drafting", L"snap_step", std::lround(settings.snapStep)) && saved;
     saved = write(L"drafting", L"elevation", std::lround(settings.elevation)) && saved;
+    saved = write(L"performance", L"threads", settings.threads) && saved;
     return saved;
 }

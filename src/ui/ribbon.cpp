@@ -4,11 +4,12 @@
 #include <initializer_list>
 
 #include "model/pipe_catalog.h"
+#include "model/steel.h"
 #include "ui/theme.h"
 
 namespace {
 
-const int kButtonWidth = 62;
+const int kButtonWidth = 70;
 const int kPanelPadding = 4;      // around the buttons of a panel
 const int kPanelTitleHeight = 18;
 const int kMinPanelWidth = 96;
@@ -22,6 +23,9 @@ const int kDropdownMargin = 8;    // on each side of the box
 const int kDropdownTop = 12;      // below the top of the panel
 const int kListItemHeight = 22;
 
+const float kLogoLeft = 10.0f;  // the badge in the title bar
+const float kLogoSize = 20.0f;
+
 const int kTabsTop = Ribbon::kTitleHeight;
 const int kPanelsTop = Ribbon::kTitleHeight + Ribbon::kTabHeight;
 const int kButtonsHeight = Ribbon::kPanelHeight - kPanelTitleHeight;
@@ -29,40 +33,80 @@ const int kButtonsHeight = Ribbon::kPanelHeight - kPanelTitleHeight;
 }  // namespace
 
 Ribbon::Ribbon() {
-    Dropdown pipeSize{L"PIPESIZE", {}, DefaultPipeSize()};
+    Dropdown pipeSize{L"PIPESIZE", {}, DefaultPipeSize(), 13};
     for (const PipeSize& size : PipeSizes()) {
         pipeSize.items.push_back(size.name);
     }
 
+    Dropdown pipeColor{L"PIPECOLOR", {L"Lilas", L"Magenta", L"Rouge", L"Orange", L"Jaune", L"Vert",
+                                      L"Bleu", L"Gris"}, 0};
+    Dropdown equipmentKind{L"EQUIPKIND", {L"R\u00E9servoir", L"Pompe", L"Ballon horizontal"}, 0};
+
     // Command names are the ones typed on the command line.
     tabs_ = {
-        {L"Home",
+        {L"D\u00E9but",
          {
-             {L"Project",
-              {{L"New", Icon::ProjectNew, L"PROJECTNEW"},
-               {L"Open", Icon::ProjectOpen, L"PROJECTOPEN"},
-               {L"Save", Icon::ProjectSave, L"QSAVE"}}},
-             {L"Part Insertion",
-              {{L"Route Pipe", Icon::RoutePipe, L"PLANTPIPEADD"}},
+             {L"Projet",
+              {{L"Projets", Icon::ProjectList, L"PROJECTMANAGER"},
+               {L"Nouveau", Icon::ProjectNew, L"PROJECTNEW"},
+               {L"Ouvrir", Icon::ProjectOpen, L"PROJECTOPEN"},
+               {L"Enregistrer", Icon::ProjectSave, L"QSAVE"}}},
+             {L"Insertion de pi\u00E8ces",
+              {{L"Tracer tuyau", Icon::RoutePipe, L"PLANTPIPEADD"},
+               {L"Vanne", Icon::Valve, L"PLANTVALVE"}},
               {pipeSize}},
-             {L"Equipment", {{L"Create", Icon::Equipment, L"PLANTEQUIPMENTCREATE"}}},
-             {L"Modify", {{L"Erase", Icon::Erase, L"ERASE"}}},
-             {L"View",
-              {{L"Top", Icon::ViewTop, L"VIEWTOP"},
-               {L"Front", Icon::ViewFront, L"VIEWFRONT"},
-               {L"Right", Icon::ViewRight, L"VIEWRIGHT"},
-               {L"SW Isometric", Icon::ViewSwIsometric, L"VIEWSWISO"},
-               {L"SE Isometric", Icon::ViewSeIsometric, L"VIEWSEISO"}}},
-             {L"Navigate", {{L"Zoom Extents", Icon::ZoomExtents, L"ZOOMEXTENTS"}}},
-             {L"Settings", {{L"Options", Icon::Options, L"OPTIONS"}}},
+             {L"Couleur de ligne", {}, {pipeColor}},
+             {L"\u00C9quipement",
+              {{L"Cr\u00E9er", Icon::Equipment, L"PLANTEQUIPMENTCREATE"}},
+              {equipmentKind}},
+             {L"Modifier",
+         {{L"D\u00E9placer", Icon::Move, L"MOVE"}, {L"Effacer", Icon::Erase, L"ERASE"}}},
+             {L"Vue",
+              {{L"Dessus", Icon::ViewTop, L"VIEWTOP"},
+               {L"Face", Icon::ViewFront, L"VIEWFRONT"},
+               {L"Droite", Icon::ViewRight, L"VIEWRIGHT"},
+               {L"Iso SO", Icon::ViewSwIsometric, L"VIEWSWISO"},
+               {L"Iso SE", Icon::ViewSeIsometric, L"VIEWSEISO"}}},
+             {L"Navigation", {{L"Zoom \u00E9tendu", Icon::ZoomExtents, L"ZOOMEXTENTS"}}},
+             {L"Param\u00E8tres", {{L"Options", Icon::Options, L"OPTIONS"}}},
          }},
     };
     // The other tabs of Plant 3D, empty until their features exist.
-    for (const wchar_t* name : {L"Isos", L"Structure", L"Analysis", L"Modeling", L"Visualize",
-                                L"Insert", L"Annotate", L"Manage", L"Output"}) {
+    for (const wchar_t* name : {L"Isos", L"Structure", L"Analyse", L"Mod\u00E9lisation",
+                                L"Visualiser", L"Insertion", L"Annoter", L"G\u00E9rer",
+                                L"Sortie"}) {
         tabs_.push_back({name, {}});
     }
-    tabs_[1].panels = {{L"Iso Creation", {{L"Quick Iso", Icon::QuickIso, L"PLANTQUICKISO"}}}};
+    tabs_[1].panels = {
+        {L"Cr\u00E9ation d'isos", {{L"Iso rapide", Icon::QuickIso, L"PLANTQUICKISO"}}}};
+
+    tabs_[6].panels = {
+        {L"Nuage de points", {{L"Importer scan", Icon::PointCloud, L"SCANATTACH"},
+          {L"D\u00E9placer scan", Icon::PointCloud, L"SCANMOVE"},
+          {L"Mesurer", Icon::ZoomExtents, L"DIST"}}}};
+
+    Dropdown steelProfile{L"STEELPROFILE", {}, DefaultSteelProfile(), kSteelProfilesPerFamily};
+    for (const SteelProfile& profile : SteelProfiles()) {
+        steelProfile.items.push_back(profile.name);
+    }
+    Dropdown steelMaterial{L"STEELMATERIAL", {}, kDefaultSteelMaterial};
+    for (const SteelMaterial& material : kSteelMaterials) {
+        steelMaterial.items.push_back(material.name);
+    }
+    tabs_[2].panels = {
+        {L"Barres",
+         {{L"Poutre", Icon::SteelBeam, L"STEELBEAM"},
+          {L"Poteau", Icon::SteelColumn, L"STEELCOLUMN"},
+          {L"Relier", Icon::SteelBeam, L"STEELLINK"}},
+         {steelProfile}},
+        {L"Mat\u00E9riau", {}, {steelMaterial}},
+        {L"Platines",
+         {{L"Platine", Icon::SteelPlate, L"STEELPLATE"},
+          {L"Raidisseur", Icon::SteelStiffener, L"STEELSTIFFENER"}}},
+        {L"Plans", {{L"Fiche assemblage", Icon::AssemblySheet, L"STEELSHEET"}}},
+        {L"Modifier",
+         {{L"D\u00E9placer", Icon::Move, L"MOVE"}, {L"Effacer", Icon::Erase, L"ERASE"}}},
+    };
 }
 
 int Ribbon::PanelWidth(const Panel& panel) {
@@ -88,8 +132,21 @@ Ribbon::Rect Ribbon::DropdownBox(int panel) const {
 // The list opens just below its box, over the 3D view.
 Ribbon::Rect Ribbon::ListBox(int panel) const {
     const Rect box = DropdownBox(panel);
-    const int items = static_cast<int>(tabs_[activeTab_].panels[panel].dropdowns[0].items.size());
-    return {box.left, box.bottom + 1, box.right, box.bottom + 1 + items * kListItemHeight};
+    return {box.left, box.bottom + 1, box.left + ListColumns(panel) * kDropdownWidth,
+            box.bottom + 1 + ListRows(panel) * kListItemHeight};
+}
+
+int Ribbon::ListRows(int panel) const {
+    const Dropdown& dropdown = tabs_[activeTab_].panels[panel].dropdowns[0];
+    const int items = static_cast<int>(dropdown.items.size());
+    return dropdown.rows > 0 ? std::min(dropdown.rows, items) : items;
+}
+
+int Ribbon::ListColumns(int panel) const {
+    const int items =
+        static_cast<int>(tabs_[activeTab_].panels[panel].dropdowns[0].items.size());
+    const int rows = std::max(ListRows(panel), 1);
+    return (items + rows - 1) / rows;
 }
 
 bool Ribbon::Covers(int x, int y) const {
@@ -112,9 +169,16 @@ Ribbon::Target Ribbon::HitTest(int x, int y) const {
     if (HasOpenList()) {
         const Rect list = ListBox(openPanel_);
         if (list.Contains(x, y)) {
-            target.kind = Target::Kind::Item;
-            target.panel = openPanel_;
-            target.index = (y - list.top) / kListItemHeight;
+            // Columns are filled from top to bottom, one after the other.
+            const int index = (x - list.left) / kDropdownWidth * ListRows(openPanel_) +
+                              (y - list.top) / kListItemHeight;
+            const int items = static_cast<int>(
+                tabs_[activeTab_].panels[openPanel_].dropdowns[0].items.size());
+            if (index < items) {
+                target.kind = Target::Kind::Item;
+                target.panel = openPanel_;
+                target.index = index;
+            }
             return target;
         }
     }
@@ -214,6 +278,8 @@ void Ribbon::Draw(UiCanvas& canvas, int windowWidth, const std::wstring& title) 
     TextStyle titleStyle;
     titleStyle.horizontal = TextStyle::Align::Center;
     canvas.Text(title, 0, 0, width, static_cast<float>(kTitleHeight), theme::kTextDim, titleStyle);
+    // The badge of the application, where Windows puts the icon of a window.
+    DrawAppLogo(canvas, kLogoLeft, (kTitleHeight - kLogoSize) / 2.0f, kLogoSize);
 
     TextStyle tabStyle;
     tabStyle.horizontal = TextStyle::Align::Center;
@@ -243,7 +309,7 @@ void Ribbon::Draw(UiCanvas& canvas, int windowWidth, const std::wstring& title) 
     canvas.FillRect(0, titleTop, width, bottom, theme::kPanelTitle);
 
     TextStyle labelStyle;
-    labelStyle.size = 11.0f;
+    labelStyle.size = 12.0f;
     labelStyle.horizontal = TextStyle::Align::Center;
     labelStyle.vertical = TextStyle::Align::Start;
     labelStyle.wrap = true;
@@ -314,13 +380,16 @@ void Ribbon::DrawDropdown(UiCanvas& canvas, int panel) const {
 void Ribbon::DrawOpenList(UiCanvas& canvas) const {
     const Dropdown& dropdown = tabs_[activeTab_].panels[openPanel_].dropdowns[0];
     const Rect list = ListBox(openPanel_);
-    const float left = static_cast<float>(list.left);
-    const float right = static_cast<float>(list.right);
-    canvas.FillRect(left, static_cast<float>(list.top), right, static_cast<float>(list.bottom),
-                    theme::kPanel);
+    const float listLeft = static_cast<float>(list.left);
+    const float listRight = static_cast<float>(list.right);
+    canvas.FillRect(listLeft, static_cast<float>(list.top), listRight,
+                    static_cast<float>(list.bottom), theme::kPanel);
 
+    const int rows = std::max(ListRows(openPanel_), 1);
     for (int i = 0; i < static_cast<int>(dropdown.items.size()); ++i) {
-        const float top = static_cast<float>(list.top + i * kListItemHeight);
+        const float left = listLeft + static_cast<float>(i / rows * kDropdownWidth);
+        const float right = left + kDropdownWidth;
+        const float top = static_cast<float>(list.top + i % rows * kListItemHeight);
         const Target self{Target::Kind::Item, openPanel_, i};
         if (hovered_ == self) {
             canvas.FillRect(left, top, right, top + kListItemHeight, theme::kHover);
@@ -328,6 +397,6 @@ void Ribbon::DrawOpenList(UiCanvas& canvas) const {
         canvas.Text(dropdown.items[i], left + 8, top, right - 4, top + kListItemHeight,
                     i == dropdown.selected ? theme::kAccent : theme::kText);
     }
-    canvas.StrokeRect(left, static_cast<float>(list.top), right, static_cast<float>(list.bottom),
-                      theme::kSeparator);
+    canvas.StrokeRect(listLeft, static_cast<float>(list.top), listRight,
+                      static_cast<float>(list.bottom), theme::kSeparator);
 }

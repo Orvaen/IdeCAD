@@ -12,11 +12,12 @@
 class OrbitCamera {
 public:
     Vec3 target;                          // the point the camera looks at
-    double distance = 10000.0;            // from the eye to the target, in model units
+    double distance = 15000.0;            // from the eye to the target, in model units
     double yaw = -1.0471975511965976;     // -60 degrees, around the Z axis
     double pitch = 0.5235987755982988;    // 30 degrees above the ground
 
-    static constexpr double kVerticalFov = 0.7853981633974483;  // 45 degrees
+    // A narrow angle, as in CAD: columns stay upright near the sides of the view.
+    static constexpr double kVerticalFov = 0.5235987755982988;  // 30 degrees
 
     // Unit vector from the target towards the eye.
     Vec3 ToEye() const {

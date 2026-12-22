@@ -1,5 +1,7 @@
 #include "render/renderer.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "geometry/scene_meshes.h"
@@ -9,6 +11,17 @@ namespace {
 
 // Share of the light that reaches faces turned away from the light source.
 const float kAmbientLight = 0.38f;
+
+// The edges of a solid are drawn in its own color, this much darker.
+const float kEdgeShade = 0.42f;
+// ... and this much nearer than the faces they lie on (in depth, where 1 is
+// the far end of the view), so that the faces do not cover them.
+const float kEdgeLift = 6e-6f;
+
+// Side of a point of a scan on screen, in pixels.
+const float kCloudPointSize = 2.0f;
+// ... and in the model (mm): about the distance between two points of a scan.
+const float kCloudPointSpan = 6.0f;
 
 // How much of the selection color replaces the color of a selected object.
 const double kSelectionStrength = 0.7;
@@ -41,7 +54,8 @@ bool Renderer::EnsureResources() {
         return false;
     }
     if (!device_.Initialize(hwnd_, width_, height_) || !flat_.Initialize(device_.Device()) ||
-        !solids_.Initialize(device_.Device()) || !canvas_.Initialize()) {
+        !solids_.Initialize(device_.Device()) || !points_.Initialize(device_.Device()) ||
+        !canvas_.Initialize()) {
         ReleaseResources();
         return false;
     }
@@ -52,6 +66,8 @@ void Renderer::ReleaseResources() {
     canvas_.Release();
     previewBuffer_.Release();
     sceneBuffer_.Release();
+    points_.Release();
+    cloudUploaded_ = false;
     solids_.Release();
     flat_.Release();
     device_.Release();
@@ -88,13 +104,27 @@ void Renderer::SyncScene(const Frame& frame, const AppConfig& config) {
     }
 
     sceneMesh_.Clear();
+    sceneEdges_.clear();
     const auto& objects = scene.Objects();
     for (std::size_t index = 0; index < objects.size(); ++index) {
         const std::size_t firstVertex = sceneMesh_.vertices.size();
         AppendMesh(frame.meshes.Of(scene, index), sceneMesh_);
-        if (frame.selected == index) {
+        const bool selected =
+            std::binary_search(frame.selected.begin(), frame.selected.end(), index);
+        const COLORREF shown = selected
+                                   ? Blend(objects[index].color, config.selection,
+                                           kSelectionStrength)
+                                   : objects[index].color;
+        const float r = GetRValue(shown) / 255.0f * kEdgeShade;
+        const float g = GetGValue(shown) / 255.0f * kEdgeShade;
+        const float b = GetBValue(shown) / 255.0f * kEdgeShade;
+        const std::vector<float>& edges = frame.meshes.EdgesOf(scene, index);
+        for (std::size_t i = 0; i + 2 < edges.size(); i += 3) {
+            sceneEdges_.push_back({edges[i], edges[i + 1], edges[i + 2], r, g, b});
+        }
+        if (selected) {
             // The selected object takes a tint of the selection color.
-            const COLORREF color = Blend(objects[index].color, config.selection, kSelectionStrength);
+            const COLORREF color = shown;
             for (std::size_t v = firstVertex; v < sceneMesh_.vertices.size(); ++v) {
                 sceneMesh_.vertices[v].r = GetRValue(color) / 255.0f;
                 sceneMesh_.vertices[v].g = GetGValue(color) / 255.0f;
@@ -170,7 +200,53 @@ void Renderer::DrawView(const Frame& frame, const AppConfig& config) {
 
     device_.BeginScene(background);
     device_.SetViewport(viewport.x, viewport.y, viewport.width, viewport.height);
+    if (!cloudUploaded_) {
+        static const std::vector<CloudPoint> none;
+        points_.Upload(device_.Device(), cloud_ ? *cloud_ : none);
+        cloudUploaded_ = true;
+        cloudImageValid_ = false;
+    }
+    const OrbitCamera& camera = frame.camera;
+    const bool kept =
+        points_.HasPoints() && cloudImageValid_ && device_.HasSavedScene() &&
+        config.background == cloudBackground_ &&
+        Length(camera.target - cloudCamera_.target) == 0.0 &&
+        camera.distance == cloudCamera_.distance && camera.yaw == cloudCamera_.yaw &&
+        camera.pitch == cloudCamera_.pitch && viewport.x == cloudViewport_.x &&
+        viewport.y == cloudViewport_.y && viewport.width == cloudViewport_.width &&
+        viewport.height == cloudViewport_.height;
+    if (kept) {
+        // The scan is already drawn for this view: its image, as it was.
+        device_.RestoreScene();
+        drewCoarse_ = false;
+        refine_ = false;
+        DrawSolids(frame, viewProjection);
+        DrawEdges(viewProjection);
+        if (config.settings.showGrid) {
+            DrawGrid(frame.camera, config, viewProjection, background);
+        }
+        return;
+    }
+    // Thinner while the view changes; its points larger then, to stay a surface.
+    const bool coarse = points_.HasPoints() && !refine_;
+    const float offset[3] = {static_cast<float>(cloudOffset_.x),
+                             static_cast<float>(cloudOffset_.y),
+                             static_cast<float>(cloudOffset_.z)};
+    points_.Draw(device_.Context(), viewProjection, kCloudPointSize,
+                 coarse ? kCloudPointSpan * 2.5f : kCloudPointSpan,
+                 static_cast<float>(1.0 / std::tan(OrbitCamera::kVerticalFov / 2.0)),
+                 viewport.width, viewport.height, offset, coarse);
+    drewCoarse_ = coarse;
+    refine_ = false;
+    cloudImageValid_ = false;
+    if (points_.HasPoints() && !coarse && device_.SaveScene()) {
+        cloudImageValid_ = true;
+        cloudCamera_ = camera;
+        cloudViewport_ = viewport;
+        cloudBackground_ = config.background;
+    }
     DrawSolids(frame, viewProjection);
+    DrawEdges(viewProjection);
     if (config.settings.showGrid) {
         DrawGrid(frame.camera, config, viewProjection, background);
     }
@@ -205,6 +281,24 @@ void Renderer::DrawSolids(const Frame& frame, const float viewProjection[16]) {
             solids_.Draw(device_.Context(), previewBuffer_);
         }
     }
+}
+
+void Renderer::DrawEdges(const float viewProjection[16]) {
+    if (sceneEdges_.empty()) {
+        return;
+    }
+    FlatFrameConstants constants = {};
+    std::memcpy(constants.viewProjection, viewProjection, sizeof(constants.viewProjection));
+    // Brought nearer: the depth of a point is its third number over its
+    // fourth, once through the matrix.
+    for (int row = 0; row < 4; ++row) {
+        constants.viewProjection[row * 4 + 2] -= kEdgeLift * constants.viewProjection[row * 4 + 3];
+    }
+    // No fading with the distance, which is for the grid.
+    constants.fadeStart = 1e30f;
+    constants.fadeEnd = 2e30f;
+    flat_.Draw(device_.Device(), device_.Context(), sceneEdges_, constants,
+               D3D11_PRIMITIVE_TOPOLOGY_LINELIST);
 }
 
 void Renderer::DrawGrid(const OrbitCamera& camera, const AppConfig& config,
